@@ -42,6 +42,7 @@ local HiveLevelUp     = Import("modules/HiveLevelUp.lua")
 local AutoHiveBuilder = Import("modules/AutoHiveBuilder.lua")
 local StickerStack    = Import("modules/StickerStack.lua")
 local AutoAmulet      = Import("modules/AutoAmulet.lua")
+local RemoteControl   = Import("modules/RemoteControl.lua")
 local Interface       = Import("ui/Interface.lua")
 
 local Context = {
