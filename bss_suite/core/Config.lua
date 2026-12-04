@@ -1,0 +1,109 @@
+return {
+	Tween = {
+		Speed = 65,          -- studs/sec
+		DropOffset = 4.5,    -- studs above target center before dropping
+	},
+
+	HiveLevelUp = {
+		EvenFeed = true,
+		ReserveTreats = 0,
+	},
+
+	AutoHiveBuilder = {
+		EggType = "RoyalJelly",
+		DelayBetweenRolls = 0.15,
+		-- Target hive composition: { ["Precise"] = 10, ["Spicy"] = 10, ... }
+		TargetBees = {},
+		-- Keep even if not in TargetBees
+		ProtectRarities = { Mythic = true },
+		ProtectGifted = true,
+		-- Sacrifice priority if an unexpected protected bee takes a slot
+		SacrificePriority = {},
+	},
+
+	AutoAmulet = {
+		Enabled = false,
+		DryRun = true,
+		Amulets = {
+			["Star"] = {
+				Enabled = false,
+				AutoReplaceHigherTier = true,
+				RequiredPassives = { "Scorching Star", "Star Saw" },
+				Weights = {
+					["PlayerAbility:Ability=Scorching Star"] = 1000,
+					["PlayerAbility:Ability=Star Saw"]       = 1000,
+					["PollenBonus:Color=Red"]                = 100,
+					["PollenBonus"]                          = 95,
+					["CriticalChance"]                       = 85,
+					["BeeAbilityRate"]                       = 80,
+					["PollenConversion"]                     = 75,
+				},
+			},
+			["Ant"] = {
+				Enabled = true,
+				AutoReplaceHigherTier = true,
+				Weights = {
+					["PollenBonus:Color=Red"] = 100,
+					["CriticalChance"]        = 95,
+					["CriticalPower"]         = 90,
+					["PollenBonus"]           = 80,
+					["BeeAttack"]             = 70,
+				},
+			},
+			["Moon"] = {
+				Enabled = true,
+				AutoReplaceHigherTier = true,
+				Weights = {
+					["TreatBondMultiplier"] = 100,
+					["PollenValue"]         = 90,
+					["PollenConversion"]    = 80,
+					["PollenBonus"]         = 70,
+					["ContainerSpace"]      = 50,
+				},
+			},
+			["Cog"] = {
+				Enabled = true,
+				AutoReplaceHigherTier = true,
+				Weights = {
+					["PollenBonus:Color=Red"]              = 100,
+					["PollenBonus:Tag=Flame"]              = 95,
+					["SuperCritPower"]                     = 90,
+					["BeeAttackMultiplier"]                = 85,
+					["BeeAttack:Color=Blue,Colorless,Red"] = 85,
+					["PollenConversion:Color=Red"]         = 80,
+				},
+			},
+			["Stick Bug"] = {
+				Enabled = true,
+				AutoReplaceHigherTier = true,
+				Weights = {
+					["PollenBonus:Color=Red"]    = 100,
+					["PollenBonus:Tag=Red Bomb"] = 90,
+					["BeeAttackMultiplier"]      = 85,
+					["BeeAttack:Color=Red"]      = 80,
+					["PollenBonus"]              = 70,
+				},
+			},
+			["Shell"] = {
+				Enabled = true,
+				AutoReplaceHigherTier = true,
+				Weights = {
+					["GooAmount"]                    = 100,
+					["GooConversion"]                = 90,
+					["PollenBonus"]                  = 80,
+					["PollenBonus:Zone=Stump Field"] = 50,
+				},
+			},
+			["King Beetle"] = {
+				Enabled = true,
+				AutoReplaceHigherTier = true,
+				Weights = {
+					["BeeAttack"]                         = 100,
+					["BeeAttack:Color=Red"]               = 95,
+					["PollenBonus:Zone=Strawberry Field"] = 85,
+					["BaseProductionRate"]                = 60,
+				},
+			},
+		},
+	},
+}
