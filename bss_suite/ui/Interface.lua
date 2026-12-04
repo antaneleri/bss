@@ -3,6 +3,7 @@ local CoreGui = game:GetService("CoreGui")
 
 local Interface = {}
 local rootGui = nil
+local orderCounters = {}
 
 -- Soft, low-contrast desktop slate palette (1920x1080)
 local THEME = {
@@ -10,7 +11,7 @@ local THEME = {
 	Surface  = Color3.fromRGB(29, 32, 40),
 	Card     = Color3.fromRGB(36, 40, 50),
 	Input    = Color3.fromRGB(27, 30, 38),
-	Stroke   = Color3.fromRGB(54, 59, 74),
+	Scroll   = Color3.fromRGB(58, 64, 80),
 	Accent   = Color3.fromRGB(196, 167, 114),
 	Text     = Color3.fromRGB(214, 219, 230),
 	Muted    = Color3.fromRGB(134, 142, 160),
@@ -18,18 +19,15 @@ local THEME = {
 	Danger   = Color3.fromRGB(184, 96, 98),
 }
 
+local function nextOrder(parent)
+	orderCounters[parent] = (orderCounters[parent] or 0) + 1
+	return orderCounters[parent]
+end
+
 local function addCorner(parent, radius)
 	local c = Instance.new("UICorner")
 	c.CornerRadius = UDim.new(0, radius or 6)
 	c.Parent = parent
-end
-
-local function addStroke(parent, color, thickness)
-	local s = Instance.new("UIStroke")
-	s.Color = color or THEME.Stroke
-	s.Thickness = thickness or 1
-	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	s.Parent = parent
 end
 
 local function makeDraggable(ctx, handle, target)
@@ -56,7 +54,8 @@ end
 
 local function addSection(parent, text)
 	local lbl = Instance.new("TextLabel")
-	lbl.Size = UDim2.new(1, 0, 0, 22)
+	lbl.Size = UDim2.new(1, 0, 0, 20)
+	lbl.LayoutOrder = nextOrder(parent)
 	lbl.BackgroundTransparency = 1
 	lbl.Text = text
 	lbl.Font = Enum.Font.GothamBold
@@ -69,7 +68,9 @@ end
 local function addButton(parent, text, callback, bgColor)
 	local btn = Instance.new("TextButton")
 	btn.Size = UDim2.new(1, 0, 0, 34)
+	btn.LayoutOrder = nextOrder(parent)
 	btn.BackgroundColor3 = bgColor or THEME.Card
+	btn.BorderSizePixel = 0
 	btn.Text = text
 	btn.Font = Enum.Font.GothamMedium
 	btn.TextSize = 13
@@ -77,7 +78,6 @@ local function addButton(parent, text, callback, bgColor)
 	btn.AutoButtonColor = true
 	btn.Parent = parent
 	addCorner(btn, 6)
-	addStroke(btn)
 	btn.MouseButton1Click:Connect(function()
 		task.spawn(callback)
 	end)
@@ -88,12 +88,13 @@ local function addToggle(parent, text, default, onChanged)
 	local state = default == true
 	local btn = Instance.new("TextButton")
 	btn.Size = UDim2.new(1, 0, 0, 34)
+	btn.LayoutOrder = nextOrder(parent)
 	btn.BackgroundColor3 = THEME.Card
+	btn.BorderSizePixel = 0
 	btn.Text = ""
 	btn.AutoButtonColor = false
 	btn.Parent = parent
 	addCorner(btn, 6)
-	addStroke(btn)
 
 	local lbl = Instance.new("TextLabel")
 	lbl.Size = UDim2.new(1, -56, 1, 0)
@@ -110,25 +111,22 @@ local function addToggle(parent, text, default, onChanged)
 	pill.Size = UDim2.new(0, 36, 0, 18)
 	pill.Position = UDim2.new(1, -46, 0.5, -9)
 	pill.BackgroundColor3 = state and THEME.Success or THEME.Input
+	pill.BorderSizePixel = 0
 	pill.Parent = btn
 	addCorner(pill, 9)
-	addStroke(pill)
 
 	local knob = Instance.new("Frame")
 	knob.Size = UDim2.new(0, 12, 0, 12)
 	knob.Position = state and UDim2.new(1, -15, 0.5, -6) or UDim2.new(0, 3, 0.5, -6)
 	knob.BackgroundColor3 = THEME.Text
+	knob.BorderSizePixel = 0
 	knob.Parent = pill
 	addCorner(knob, 6)
 
-	local function refresh()
-		pill.BackgroundColor3 = state and THEME.Success or THEME.Input
-		knob.Position = state and UDim2.new(1, -15, 0.5, -6) or UDim2.new(0, 3, 0.5, -6)
-	end
-
 	btn.MouseButton1Click:Connect(function()
 		state = not state
-		refresh()
+		pill.BackgroundColor3 = state and THEME.Success or THEME.Input
+		knob.Position = state and UDim2.new(1, -15, 0.5, -6) or UDim2.new(0, 3, 0.5, -6)
 		task.spawn(onChanged, state)
 	end)
 	return btn
@@ -138,10 +136,11 @@ local function addSlider(ctx, parent, text, minVal, maxVal, defaultVal, onChange
 	local current = math.clamp(defaultVal or minVal, minVal, maxVal)
 	local card = Instance.new("Frame")
 	card.Size = UDim2.new(1, 0, 0, 50)
+	card.LayoutOrder = nextOrder(parent)
 	card.BackgroundColor3 = THEME.Card
+	card.BorderSizePixel = 0
 	card.Parent = parent
 	addCorner(card, 6)
-	addStroke(card)
 
 	local lbl = Instance.new("TextLabel")
 	lbl.Size = UDim2.new(1, -24, 0, 22)
@@ -158,11 +157,11 @@ local function addSlider(ctx, parent, text, minVal, maxVal, defaultVal, onChange
 	track.Size = UDim2.new(1, -24, 0, 8)
 	track.Position = UDim2.new(0, 12, 0, 32)
 	track.BackgroundColor3 = THEME.Input
+	track.BorderSizePixel = 0
 	track.Text = ""
 	track.AutoButtonColor = false
 	track.Parent = card
 	addCorner(track, 4)
-	addStroke(track)
 
 	local fill = Instance.new("Frame")
 	fill.Size = UDim2.new((current - minVal) / (maxVal - minVal), 0, 1, 0)
@@ -202,10 +201,11 @@ end
 local function addInput(parent, labelText, placeholder, initialVal, onFocusLost)
 	local card = Instance.new("Frame")
 	card.Size = UDim2.new(1, 0, 0, 56)
+	card.LayoutOrder = nextOrder(parent)
 	card.BackgroundColor3 = THEME.Card
+	card.BorderSizePixel = 0
 	card.Parent = parent
 	addCorner(card, 6)
-	addStroke(card)
 
 	local lbl = Instance.new("TextLabel")
 	lbl.Size = UDim2.new(1, -20, 0, 20)
@@ -222,6 +222,7 @@ local function addInput(parent, labelText, placeholder, initialVal, onFocusLost)
 	box.Size = UDim2.new(1, -20, 0, 24)
 	box.Position = UDim2.new(0, 10, 0, 26)
 	box.BackgroundColor3 = THEME.Input
+	box.BorderSizePixel = 0
 	box.ClearTextOnFocus = false
 	box.ClipsDescendants = true
 	box.Text = tostring(initialVal or "")
@@ -233,7 +234,6 @@ local function addInput(parent, labelText, placeholder, initialVal, onFocusLost)
 	box.TextXAlignment = Enum.TextXAlignment.Left
 	box.Parent = card
 	addCorner(box, 4)
-	addStroke(box)
 
 	local pad = Instance.new("UIPadding")
 	pad.PaddingLeft = UDim.new(0, 8)
@@ -246,8 +246,117 @@ local function addInput(parent, labelText, placeholder, initialVal, onFocusLost)
 	return box
 end
 
+local function addDropdown(parent, labelText, options, defaultOption, onSelected)
+	local selected = defaultOption or options[1] or ""
+	local isOpen = false
+	local itemH = 28
+	local totalContentH = #options * (itemH + 2) + 6
+	local listHeight = math.min(totalContentH, 175)
+
+	local wrapper = Instance.new("Frame")
+	wrapper.Size = UDim2.new(1, 0, 0, 34)
+	wrapper.LayoutOrder = nextOrder(parent)
+	wrapper.BackgroundTransparency = 1
+	wrapper.ClipsDescendants = true
+	wrapper.Parent = parent
+
+	local header = Instance.new("TextButton")
+	header.Size = UDim2.new(1, 0, 0, 34)
+	header.BackgroundColor3 = THEME.Card
+	header.BorderSizePixel = 0
+	header.Text = ""
+	header.AutoButtonColor = false
+	header.Parent = wrapper
+	addCorner(header, 6)
+
+	local titleLbl = Instance.new("TextLabel")
+	titleLbl.Size = UDim2.new(1, -34, 1, 0)
+	titleLbl.Position = UDim2.new(0, 12, 0, 0)
+	titleLbl.BackgroundTransparency = 1
+	titleLbl.Text = labelText .. ": " .. selected
+	titleLbl.Font = Enum.Font.GothamMedium
+	titleLbl.TextSize = 13
+	titleLbl.TextColor3 = THEME.Text
+	titleLbl.TextXAlignment = Enum.TextXAlignment.Left
+	titleLbl.Parent = header
+
+	local arrow = Instance.new("TextLabel")
+	arrow.Size = UDim2.new(0, 24, 1, 0)
+	arrow.Position = UDim2.new(1, -28, 0, 0)
+	arrow.BackgroundTransparency = 1
+	arrow.Text = "v"
+	arrow.Font = Enum.Font.GothamBold
+	arrow.TextSize = 12
+	arrow.TextColor3 = THEME.Muted
+	arrow.Parent = header
+
+	local listFrame = Instance.new("ScrollingFrame")
+	listFrame.Size = UDim2.new(1, 0, 0, listHeight)
+	listFrame.Position = UDim2.new(0, 0, 0, 38)
+	listFrame.BackgroundColor3 = THEME.Surface
+	listFrame.BorderSizePixel = 0
+	listFrame.ScrollBarThickness = 4
+	listFrame.ScrollBarImageColor3 = THEME.Scroll
+	listFrame.CanvasSize = UDim2.new(0, 0, 0, totalContentH)
+	listFrame.Visible = false
+	listFrame.Parent = wrapper
+	addCorner(listFrame, 6)
+
+	local listLayout = Instance.new("UIListLayout")
+	listLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	listLayout.Padding = UDim.new(0, 2)
+	listLayout.Parent = listFrame
+
+	local pad = Instance.new("UIPadding")
+	pad.PaddingTop = UDim.new(0, 4)
+	pad.PaddingLeft = UDim.new(0, 4)
+	pad.PaddingRight = UDim.new(0, 6)
+	pad.Parent = listFrame
+
+	local function setOpen(openState)
+		isOpen = openState
+		listFrame.Visible = isOpen
+		arrow.Text = isOpen and "^" or "v"
+		wrapper.Size = isOpen and UDim2.new(1, 0, 0, 38 + listHeight) or UDim2.new(1, 0, 0, 34)
+	end
+
+	header.MouseButton1Click:Connect(function()
+		setOpen(not isOpen)
+	end)
+
+	for i, opt in ipairs(options) do
+		local optBtn = Instance.new("TextButton")
+		optBtn.Size = UDim2.new(1, 0, 0, itemH)
+		optBtn.LayoutOrder = i
+		optBtn.BackgroundColor3 = (opt == selected) and THEME.Card or THEME.Input
+		optBtn.BorderSizePixel = 0
+		optBtn.Text = opt
+		optBtn.Font = Enum.Font.Gotham
+		optBtn.TextSize = 12
+		optBtn.TextColor3 = (opt == selected) and THEME.Accent or THEME.Text
+		optBtn.Parent = listFrame
+		addCorner(optBtn, 4)
+
+		optBtn.MouseButton1Click:Connect(function()
+			selected = opt
+			titleLbl.Text = labelText .. ": " .. selected
+			for _, ch in ipairs(listFrame:GetChildren()) do
+				if ch:IsA("TextButton") then
+					ch.BackgroundColor3 = (ch.Text == selected) and THEME.Card or THEME.Input
+					ch.TextColor3 = (ch.Text == selected) and THEME.Accent or THEME.Text
+				end
+			end
+			setOpen(false)
+			if onSelected then onSelected(selected) end
+		end)
+	end
+
+	return wrapper
+end
+
 function Interface.Build(ctx)
 	Interface.Destroy()
+	table.clear(orderCounters)
 
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "BSS_Suite_UI"
@@ -257,26 +366,25 @@ function Interface.Build(ctx)
 
 	-- Main Window (1920x1080 desktop sizing)
 	local main = Instance.new("Frame")
-	main.Size = UDim2.fromOffset(680, 460)
-	main.Position = UDim2.new(0.5, -340, 0.5, -230)
+	main.Size = UDim2.fromOffset(660, 450)
+	main.Position = UDim2.new(0.5, -330, 0.5, -225)
 	main.BackgroundColor3 = THEME.Bg
 	main.BorderSizePixel = 0
 	main.Parent = gui
 	addCorner(main, 10)
-	addStroke(main)
 
 	-- Floating Toggle Button (open/close menu)
 	local togglePill = Instance.new("TextButton")
-	togglePill.Size = UDim2.fromOffset(96, 30)
+	togglePill.Size = UDim2.fromOffset(92, 30)
 	togglePill.Position = UDim2.new(0, 20, 0, 90)
 	togglePill.BackgroundColor3 = THEME.Surface
+	togglePill.BorderSizePixel = 0
 	togglePill.Text = "BSS Menu"
 	togglePill.Font = Enum.Font.GothamBold
 	togglePill.TextSize = 12
 	togglePill.TextColor3 = THEME.Accent
 	togglePill.Parent = gui
 	addCorner(togglePill, 8)
-	addStroke(togglePill)
 	makeDraggable(ctx, togglePill, togglePill)
 
 	local function toggleMenu()
@@ -291,17 +399,16 @@ function Interface.Build(ctx)
 
 	-- Header
 	local header = Instance.new("Frame")
-	header.Size = UDim2.new(1, 0, 0, 42)
+	header.Size = UDim2.new(1, 0, 0, 40)
 	header.BackgroundColor3 = THEME.Surface
 	header.BorderSizePixel = 0
 	header.Parent = main
 	addCorner(header, 10)
-	addStroke(header)
 	makeDraggable(ctx, header, main)
 
 	local title = Instance.new("TextLabel")
-	title.Size = UDim2.new(1, -180, 1, 0)
-	title.Position = UDim2.new(0, 16, 0, 0)
+	title.Size = UDim2.new(1, -170, 1, 0)
+	title.Position = UDim2.new(0, 14, 0, 0)
 	title.BackgroundTransparency = 1
 	title.Text = "BSS Suite  •  " .. ctx.State.LocalPlayer.Name
 	title.Font = Enum.Font.GothamBold
@@ -311,22 +418,23 @@ function Interface.Build(ctx)
 	title.Parent = header
 
 	local hideBtn = Instance.new("TextButton")
-	hideBtn.Size = UDim2.fromOffset(58, 24)
-	hideBtn.Position = UDim2.new(1, -142, 0.5, -12)
+	hideBtn.Size = UDim2.fromOffset(56, 24)
+	hideBtn.Position = UDim2.new(1, -138, 0.5, -12)
 	hideBtn.BackgroundColor3 = THEME.Card
+	hideBtn.BorderSizePixel = 0
 	hideBtn.Text = "Hide"
 	hideBtn.Font = Enum.Font.GothamMedium
 	hideBtn.TextSize = 11
 	hideBtn.TextColor3 = THEME.Text
 	hideBtn.Parent = header
 	addCorner(hideBtn, 6)
-	addStroke(hideBtn)
 	hideBtn.MouseButton1Click:Connect(toggleMenu)
 
 	local unloadBtn = Instance.new("TextButton")
-	unloadBtn.Size = UDim2.fromOffset(68, 24)
-	unloadBtn.Position = UDim2.new(1, -76, 0.5, -12)
+	unloadBtn.Size = UDim2.fromOffset(66, 24)
+	unloadBtn.Position = UDim2.new(1, -74, 0.5, -12)
 	unloadBtn.BackgroundColor3 = THEME.Danger
+	unloadBtn.BorderSizePixel = 0
 	unloadBtn.Text = "Unload"
 	unloadBtn.Font = Enum.Font.GothamBold
 	unloadBtn.TextSize = 11
@@ -335,27 +443,30 @@ function Interface.Build(ctx)
 	addCorner(unloadBtn, 6)
 	unloadBtn.MouseButton1Click:Connect(ctx.Unload)
 
-	-- Sidebar
+	-- Narrower Sidebar (118px)
 	local sidebar = Instance.new("Frame")
-	sidebar.Size = UDim2.new(0, 156, 1, -58)
-	sidebar.Position = UDim2.new(0, 10, 0, 50)
+	sidebar.Size = UDim2.new(0, 118, 1, -56)
+	sidebar.Position = UDim2.new(0, 10, 0, 48)
 	sidebar.BackgroundColor3 = THEME.Surface
+	sidebar.BorderSizePixel = 0
 	sidebar.Parent = main
 	addCorner(sidebar, 8)
-	addStroke(sidebar)
 
 	local sideList = Instance.new("UIListLayout")
+	sideList.SortOrder = Enum.SortOrder.LayoutOrder
 	sideList.Padding = UDim.new(0, 6)
 	sideList.Parent = sidebar
+
 	local sidePad = Instance.new("UIPadding")
 	sidePad.PaddingTop = UDim.new(0, 8)
-	sidePad.PaddingLeft = UDim.new(0, 8)
-	sidePad.PaddingRight = UDim.new(0, 8)
+	sidePad.PaddingLeft = UDim.new(0, 6)
+	sidePad.PaddingRight = UDim.new(0, 6)
 	sidePad.Parent = sidebar
 
+	-- Content Container
 	local container = Instance.new("Frame")
-	container.Size = UDim2.new(1, -186, 1, -58)
-	container.Position = UDim2.new(0, 176, 0, 50)
+	container.Size = UDim2.new(1, -146, 1, -56)
+	container.Position = UDim2.new(0, 136, 0, 48)
 	container.BackgroundTransparency = 1
 	container.Parent = main
 
@@ -364,33 +475,37 @@ function Interface.Build(ctx)
 		local page = Instance.new("ScrollingFrame")
 		page.Size = UDim2.new(1, 0, 1, 0)
 		page.BackgroundTransparency = 1
+		page.BorderSizePixel = 0
 		page.ScrollBarThickness = 4
-		page.ScrollBarImageColor3 = THEME.Stroke
+		page.ScrollBarImageColor3 = THEME.Scroll
 		page.AutomaticCanvasSize = Enum.AutomaticSize.Y
 		page.CanvasSize = UDim2.new(0, 0, 0, 0)
 		page.Visible = false
 		page.Parent = container
 
 		local list = Instance.new("UIListLayout")
+		list.SortOrder = Enum.SortOrder.LayoutOrder
 		list.Padding = UDim.new(0, 8)
 		list.Parent = page
+
 		local pad = Instance.new("UIPadding")
 		pad.PaddingRight = UDim.new(0, 8)
-		pad.PaddingBottom = UDim.new(0, 6)
+		pad.PaddingBottom = UDim.new(0, 8)
 		pad.Parent = page
 
 		pages[name] = page
 
 		local tabBtn = Instance.new("TextButton")
-		tabBtn.Size = UDim2.new(1, 0, 0, 32)
+		tabBtn.Size = UDim2.new(1, 0, 0, 30)
+		tabBtn.LayoutOrder = nextOrder(sidebar)
 		tabBtn.BackgroundColor3 = THEME.Card
+		tabBtn.BorderSizePixel = 0
 		tabBtn.Text = name
 		tabBtn.Font = Enum.Font.GothamMedium
 		tabBtn.TextSize = 12
 		tabBtn.TextColor3 = THEME.Muted
 		tabBtn.Parent = sidebar
 		addCorner(tabBtn, 6)
-		addStroke(tabBtn)
 		tabBtns[name] = tabBtn
 
 		tabBtn.MouseButton1Click:Connect(function()
@@ -402,17 +517,23 @@ function Interface.Build(ctx)
 		return page
 	end
 
-	-- 1. Teleport Tab
+	-- 1. Teleport Tab (Dropdown + Tween Speed)
 	local tpTab = createTab("Teleport")
+	local selectedLoc = ctx.Teleport.OrderedKeys[1] or "Own Hive"
 	addSection(tpTab, "Tween Settings")
 	addSlider(ctx, tpTab, "Tween Speed", 15, 200, ctx.Config.Tween.Speed, function(val)
 		ctx.Config.Tween.Speed = val
 	end)
-	addButton(tpTab, "Cancel Active Tween", function() ctx.Tween.Cancel() end, THEME.Danger)
 	addSection(tpTab, "Locations")
-	for _, key in ipairs(ctx.Teleport.OrderedKeys) do
-		addButton(tpTab, "Tween -> " .. key, function() ctx.Teleport.To(key) end)
-	end
+	addDropdown(tpTab, "Destination", ctx.Teleport.OrderedKeys, selectedLoc, function(choice)
+		selectedLoc = choice
+	end)
+	addButton(tpTab, "Tween to Selected", function()
+		ctx.Teleport.To(selectedLoc)
+	end, THEME.Success)
+	addButton(tpTab, "Cancel Active Tween", function()
+		ctx.Tween.Cancel()
+	end, THEME.Danger)
 
 	-- 2. Hive Level Up Tab
 	local feedTab = createTab("Hive Level Up")
@@ -454,11 +575,11 @@ function Interface.Build(ctx)
 		ctx.Config.AutoAmulet.DryRun = v
 	end)
 
-	-- 6. Webhook & Multi-Account Remote Tab
+	-- 6. Webhook Tab
 	local whTab = createTab("Webhook")
 	local rCfg = ctx.Config.Remote
 	addSection(whTab, "Discord Webhook & Bot Remote")
-	addInput(whTab, "Webhook URL (saved locally, not on GitHub)", "https://discord.com/api/webhooks/...", rCfg.WebhookUrl, function(t)
+	addInput(whTab, "Webhook URL (saved locally)", "https://discord.com/api/webhooks/...", rCfg.WebhookUrl, function(t)
 		rCfg.WebhookUrl = t
 	end)
 	addInput(whTab, "Discord Bot Token (for !commands)", "Bot token...", rCfg.BotToken, function(t)
@@ -498,6 +619,7 @@ function Interface.Build(ctx)
 end
 
 function Interface.Destroy()
+	table.clear(orderCounters)
 	if rootGui then
 		pcall(function() rootGui:Destroy() end)
 		rootGui = nil
