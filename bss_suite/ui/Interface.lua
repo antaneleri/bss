@@ -15,8 +15,8 @@ local THEME = {
 	Accent   = Color3.fromRGB(196, 167, 114),
 	Text     = Color3.fromRGB(214, 219, 230),
 	Muted    = Color3.fromRGB(134, 142, 160),
-	Success  = Color3.fromRGB(98, 168, 132),
-	Danger   = Color3.fromRGB(184, 96, 98),
+	Success  = Color3.fromRGB(137, 255, 149),
+	Danger   = Color3.fromRGB(255, 109, 102),
 }
 
 local function nextOrder(parent)
