@@ -55,11 +55,13 @@ local Context = {
 	AutoHiveBuilder = AutoHiveBuilder,
 	StickerStack    = StickerStack,
 	AutoAmulet      = AutoAmulet,
+	RemoteControl   = RemoteControl,
 }
 
 function Context.Unload()
 	Tween.Cancel()
 	AutoAmulet.Stop()
+	RemoteControl.StopPolling()
 	AutoHiveBuilder.Stop()
 	HiveLevelUp.Stop()
 	State.Cleanup()
@@ -69,3 +71,8 @@ end
 
 getgenv().BSS_Suite = Context
 Interface.Build(Context)
+
+RemoteControl.LoadLocal()
+if Config.Remote.AutoConnect then
+	RemoteControl.StartPolling()
+end
