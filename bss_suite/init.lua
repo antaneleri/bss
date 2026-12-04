@@ -1,5 +1,5 @@
 -- Entry point for GitHub loadstring execution
-local BASE_URL = "https://raw.githubusercontent.com/YOUR_USER/YOUR_REPO/main/"
+local BASE_URL = "https://raw.githubusercontent.com/antaneleri/bss/main/"
 
 local ModuleCache = {}
 
