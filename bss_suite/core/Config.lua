@@ -106,4 +106,17 @@ return {
 			},
 		},
 	},
+	
+	Remote = {
+		WebhookUrl = "",
+		BotToken = "",          -- Optional: Discord Bot Token to read commands from channel
+		ChannelId = "",         -- Discord Channel ID for commands
+		AllowedUserIds = "",    -- Comma-separated Discord User IDs allowed to run commands
+		AccountAlias = "",      -- Optional short alias (e.g. "main", "alt1")
+		AddedAccounts = "",     -- Comma-separated list of managed accounts (empty = any running)
+		OnlyAddedAccounts = false,
+		CommandPrefix = "!",
+		PollInterval = 5,       -- Seconds between Discord polls (keep >= 4-5s for 10+ accounts)
+		AutoConnect = false,
+	},
 }
