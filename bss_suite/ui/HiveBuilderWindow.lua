@@ -64,7 +64,6 @@ local function createHexCell(parent, cx, cy, hexH, fillColor, edgeColor)
 	container.Parent = parent
 
 	local outerRects, innerRects = {}, {}
-	-- Floor strictly below H/sqrt(3) so rotated corners never poke past top/bottom
 	local outerS = math.floor(hexH / 1.75)
 	local innerH = hexH - 4
 	local innerS = math.floor(innerH / 1.75)
@@ -269,12 +268,175 @@ function HiveBuilderWindow.Open(ctx)
 	hiveBoard.Parent = centerPanel
 	corner(hiveBoard, 8)
 
-	local planControls = Instance.new("Frame")
-	planControls.Size = UDim2.new(1, -12, 0, 22)
-	planControls.Position = UDim2.new(0, 6, 1, -26)
-	planControls.BackgroundTransparency = 1
-	planControls.Visible = false
-	planControls.Parent = centerPanel
+	local plannedPanel = Instance.new("ScrollingFrame")
+	plannedPanel.Size = UDim2.fromOffset(244, 396)
+	plannedPanel.Position = UDim2.new(0.5, -122, 0, 60)
+	plannedPanel.BackgroundColor3 = THEME.Input
+	plannedPanel.BorderSizePixel = 0
+	plannedPanel.ScrollBarThickness = 3
+	plannedPanel.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	plannedPanel.CanvasSize = UDim2.new(0, 0, 0, 0)
+	plannedPanel.Visible = false
+	plannedPanel.Parent = centerPanel
+	corner(plannedPanel, 6)
+
+	local pLayout = Instance.new("UIListLayout")
+	pLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	pLayout.Padding = UDim.new(0, 5)
+	pLayout.Parent = plannedPanel
+	local pPad = Instance.new("UIPadding")
+	pPad.PaddingTop, pPad.PaddingLeft, pPad.PaddingRight = UDim.new(0, 6), UDim.new(0, 6), UDim.new(0, 6)
+	pPad.Parent = plannedPanel
+
+	local draftAtBees = 26
+	local draftAction = "Replace"
+	local draftFromBee, draftFromGifted = "Basic", false
+	local draftToBee, draftToGifted = "Precise", false
+
+	local atBox = Instance.new("TextBox")
+	atBox.Size = UDim2.new(1, 0, 0, 24)
+	atBox.LayoutOrder = 1
+	atBox.BackgroundColor3 = THEME.Card
+	atBox.BorderSizePixel = 0
+	atBox.Text = "26"
+	atBox.PlaceholderText = "When hive reaches N bees..."
+	atBox.Font = Enum.Font.Gotham
+	atBox.TextSize = 11
+	atBox.TextColor3 = THEME.Text
+	atBox.Parent = plannedPanel
+	corner(atBox, 4)
+	atBox:GetPropertyChangedSignal("Text"):Connect(function()
+		draftAtBees = tonumber(atBox.Text) or 26
+	end)
+
+	local actBtn = Instance.new("TextButton")
+	actBtn.Size = UDim2.new(1, 0, 0, 24)
+	actBtn.LayoutOrder = 2
+	actBtn.BackgroundColor3 = THEME.Card
+	actBtn.BorderSizePixel = 0
+	actBtn.Text = "Action: Replace"
+	actBtn.Font = Enum.Font.GothamBold
+	actBtn.TextSize = 11
+	actBtn.TextColor3 = THEME.Accent
+	actBtn.Parent = plannedPanel
+	corner(actBtn, 4)
+	actBtn.MouseButton1Click:Connect(function()
+		draftAction = (draftAction == "Replace") and "Add" or "Replace"
+		actBtn.Text = "Action: " .. draftAction
+	end)
+
+	local fromBtn = Instance.new("TextButton")
+	fromBtn.Size = UDim2.new(1, 0, 0, 24)
+	fromBtn.LayoutOrder = 3
+	fromBtn.BackgroundColor3 = THEME.Card
+	fromBtn.BorderSizePixel = 0
+	fromBtn.Text = "Set FROM (from left): Basic"
+	fromBtn.Font = Enum.Font.Gotham
+	fromBtn.TextSize = 10
+	fromBtn.TextColor3 = THEME.Text
+	fromBtn.Parent = plannedPanel
+	corner(fromBtn, 4)
+	fromBtn.MouseButton1Click:Connect(function()
+		draftFromBee, draftFromGifted = brushBee, brushGifted
+		fromBtn.Text = "FROM: " .. draftFromBee .. (draftFromGifted and " (G)" or "")
+	end)
+
+	local toBtn = Instance.new("TextButton")
+	toBtn.Size = UDim2.new(1, 0, 0, 24)
+	toBtn.LayoutOrder = 4
+	toBtn.BackgroundColor3 = THEME.Card
+	toBtn.BorderSizePixel = 0
+	toBtn.Text = "Set TO (from left): Precise"
+	toBtn.Font = Enum.Font.Gotham
+	toBtn.TextSize = 10
+	toBtn.TextColor3 = THEME.Text
+	toBtn.Parent = plannedPanel
+	corner(toBtn, 4)
+	toBtn.MouseButton1Click:Connect(function()
+		draftToBee, draftToGifted = brushBee, brushGifted
+		toBtn.Text = "TO: " .. draftToBee .. (draftToGifted and " (G)" or "")
+	end)
+
+	local rulesListFrame = Instance.new("Frame")
+	rulesListFrame.Size = UDim2.new(1, 0, 0, 0)
+	rulesListFrame.AutomaticSize = Enum.AutomaticSize.Y
+	rulesListFrame.LayoutOrder = 6
+	rulesListFrame.BackgroundTransparency = 1
+	rulesListFrame.Parent = plannedPanel
+	local rlLayout = Instance.new("UIListLayout")
+	rlLayout.Padding = UDim.new(0, 3)
+	rlLayout.Parent = rulesListFrame
+
+	local function refreshMilestoneRules()
+		for _, ch in ipairs(rulesListFrame:GetChildren()) do
+			if ch:IsA("Frame") then ch:Destroy() end
+		end
+		for idx, rule in ipairs(cfg.PlannedMilestones) do
+			local row = Instance.new("Frame")
+			row.Size = UDim2.new(1, 0, 0, 26)
+			row.BackgroundColor3 = THEME.Card
+			row.BorderSizePixel = 0
+			row.Parent = rulesListFrame
+			corner(row, 4)
+
+			local lbl = Instance.new("TextLabel")
+			lbl.Size = UDim2.new(1, -26, 1, 0)
+			lbl.Position = UDim2.new(0, 6, 0, 0)
+			lbl.BackgroundTransparency = 1
+			lbl.Font = Enum.Font.Gotham
+			lbl.TextSize = 10
+			lbl.TextColor3 = THEME.Text
+			lbl.TextXAlignment = Enum.TextXAlignment.Left
+			if rule.action == "Replace" then
+				lbl.Text = string.format("@%d: %s%s -> %s%s", rule.atBees, rule.fromBee, rule.fromGifted and "(G)" or "", rule.toBee, rule.toGifted and "(G)" or "")
+			else
+				lbl.Text = string.format("@%d: +%s%s", rule.atBees, rule.toBee, rule.toGifted and "(G)" or "")
+			end
+			lbl.Parent = row
+
+			local del = Instance.new("TextButton")
+			del.Size = UDim2.fromOffset(20, 20)
+			del.Position = UDim2.new(1, -23, 0.5, -10)
+			del.BackgroundColor3 = THEME.Danger
+			del.BorderSizePixel = 0
+			del.Text = "X"
+			del.Font = Enum.Font.GothamBold
+			del.TextSize = 10
+			del.TextColor3 = THEME.Text
+			del.Parent = row
+			corner(del, 4)
+			del.MouseButton1Click:Connect(function()
+				table.remove(cfg.PlannedMilestones, idx)
+				ctx.ConfigManager.ScheduleAutoSave()
+				refreshMilestoneRules()
+			end)
+		end
+	end
+
+	local addRuleBtn = Instance.new("TextButton")
+	addRuleBtn.Size = UDim2.new(1, 0, 0, 26)
+	addRuleBtn.LayoutOrder = 5
+	addRuleBtn.BackgroundColor3 = THEME.Success
+	addRuleBtn.BorderSizePixel = 0
+	addRuleBtn.Text = "+ Add Milestone Rule"
+	addRuleBtn.Font = Enum.Font.GothamBold
+	addRuleBtn.TextSize = 11
+	addRuleBtn.TextColor3 = THEME.Text
+	addRuleBtn.Parent = plannedPanel
+	corner(addRuleBtn, 4)
+	addRuleBtn.MouseButton1Click:Connect(function()
+		table.insert(cfg.PlannedMilestones, {
+			atBees = draftAtBees,
+			action = draftAction,
+			fromBee = draftFromBee,
+			fromGifted = draftFromGifted,
+			toBee = draftToBee,
+			toGifted = draftToGifted,
+		})
+		ctx.ConfigManager.ScheduleAutoSave()
+		refreshMilestoneRules()
+	end)
+	refreshMilestoneRules()
 
 	local function getTotalTargetCount()
 		local sum = 0
@@ -490,6 +652,7 @@ function HiveBuilderWindow.Open(ctx)
 
 				plusBtn.MouseButton1Click:Connect(function()
 					if getTotalTargetCount() >= maxCap then return end
+					if b.rarity == "Event" and curTarget >= 1 then return end
 					cfg.TargetBees[b.name] = { count = curTarget + 1, gifted = brushGifted }
 					ctx.ConfigManager.ScheduleAutoSave()
 					refreshBeeList()
@@ -518,14 +681,14 @@ function HiveBuilderWindow.Open(ctx)
 			cellMap[c.col .. ":" .. c.row] = c
 		end
 
-		local maxDisplay = (activeCenterTab == "Current") and snap.unlockedSlots or 50
+		local maxDisplay = snap.unlockedSlots
 		local shownCount = 0
 
-		local hexH = 32
-		local dx = 31
-		local dy = 34
-		local startX = 48
-		local bottomY = 342
+		local hexH = 36
+		local dx = 33
+		local dy = 36
+		local startX = 44
+		local bottomY = 344
 
 		for row = 1, 10 do
 			for col = 1, 5 do
@@ -534,17 +697,12 @@ function HiveBuilderWindow.Open(ctx)
 
 				local key = "x" .. col .. ":y" .. row
 				local cellData = cellMap[col .. ":" .. row]
-				local planned = cfg.PlannedSlots[key]
-
 				local displayBee, displayGifted, displayLvl, displayMutas
-				if activeCenterTab == "Current" and cellData then
+				if cellData then
 					displayBee, displayGifted, displayLvl, displayMutas = cellData.beeType, cellData.gifted, cellData.level, cellData.mutas
-				elseif activeCenterTab == "Planned" and planned then
-					displayBee, displayGifted = planned.bee, planned.gifted
 				end
 
 				local cx = startX + (col - 1) * dx
-				-- Cols 2 and 4 shifted UP by half a cell (matches bss-tools / in-game hive)
 				local staggerY = (col % 2 == 0) and (-dy * 0.5) or 0
 				local cy = bottomY - (row - 1) * dy + staggerY
 
@@ -554,51 +712,50 @@ function HiveBuilderWindow.Open(ctx)
 
 				if displayBee then
 					local img = Instance.new("ImageLabel")
-					img.Size = UDim2.fromOffset(20, 20)
-					img.Position = UDim2.fromScale(0.5, 0.45)
+					img.Size = UDim2.fromOffset(16, 16)
+					img.Position = UDim2.fromScale(0.58, 0.5)
 					img.AnchorPoint = Vector2.new(0.5, 0.5)
+					img.ScaleType = Enum.ScaleType.Fit
 					img.BackgroundTransparency = 1
-					img.Image = ctx.HiveData.GetBeeIcon(displayBee, displayGifted)
+					img.Image = ctx.HiveData.GetBeeFaceIcon(displayBee, displayGifted)
 					img.ZIndex = 3
 					img.Parent = hex
+					corner(img, 3)
 
 					if displayLvl then
 						local lvlLbl = Instance.new("TextLabel")
-						lvlLbl.Size = UDim2.fromOffset(18, 10)
-						lvlLbl.Position = UDim2.fromScale(0.5, 0.82)
-						lvlLbl.AnchorPoint = Vector2.new(0.5, 0.5)
+						lvlLbl.Size = UDim2.fromOffset(14, 12)
+						lvlLbl.Position = UDim2.fromScale(0.16, 0.5)
+						lvlLbl.AnchorPoint = Vector2.new(0, 0.5)
 						lvlLbl.BackgroundTransparency = 1
 						lvlLbl.Text = tostring(displayLvl)
 						lvlLbl.Font = Enum.Font.GothamBold
 						lvlLbl.TextSize = 8
 						lvlLbl.TextColor3 = THEME.Text
+						lvlLbl.TextXAlignment = Enum.TextXAlignment.Left
 						lvlLbl.ZIndex = 4
 						lvlLbl.Parent = hex
 					end
 
 					if displayMutas and next(displayMutas) ~= nil then
 						local mutDot = Instance.new("Frame")
-						mutDot.Size = UDim2.fromOffset(5, 5)
-						mutDot.Position = UDim2.new(0.75, 0, 0.2, 0)
+						mutDot.Size = UDim2.fromOffset(4, 4)
+						mutDot.Position = UDim2.new(0.76, 0, 0.22, 0)
 						mutDot.BackgroundColor3 = THEME.Success
 						mutDot.BorderSizePixel = 0
 						mutDot.ZIndex = 4
 						mutDot.Parent = hex
-						corner(mutDot, 3)
+						corner(mutDot, 2)
 					end
 				end
 
 				hitbox.MouseEnter:Connect(function()
 					setHexColors(THEME.Hover, THEME.Accent)
-					if activeCenterTab == "Current" then
-						if cellData then
-							hoverInfoLbl.Text = string.format("[%s] %s Lvl %d • %s • %s",
-								key, cellData.beeType, cellData.level, cellData.gifted and "Gifted" or "Norm", formatMutas(cellData.mutas))
-						else
-							hoverInfoLbl.Text = "[" .. key .. "] Empty slot"
-						end
+					if cellData then
+						hoverInfoLbl.Text = string.format("[%s] %s Lvl %d • %s • %s",
+							key, cellData.beeType, cellData.level, cellData.gifted and "Gifted" or "Norm", formatMutas(cellData.mutas))
 					else
-						hoverInfoLbl.Text = "[" .. key .. "] " .. (planned and (planned.bee .. (planned.gifted and " (G)" or "")) or "Empty (Click: " .. brushBee .. ")")
+						hoverInfoLbl.Text = "[" .. key .. "] Empty slot"
 					end
 				end)
 
@@ -626,7 +783,8 @@ function HiveBuilderWindow.Open(ctx)
 		activeCenterTab = "Current"
 		curTabBtn.BackgroundColor3, curTabBtn.TextColor3 = THEME.Card, THEME.Accent
 		planTabBtn.BackgroundColor3, planTabBtn.TextColor3 = THEME.Input, THEME.Muted
-		planControls.Visible = false
+		hiveBoard.Visible = true
+		plannedPanel.Visible = false
 		renderHiveGrid()
 	end)
 
@@ -634,46 +792,8 @@ function HiveBuilderWindow.Open(ctx)
 		activeCenterTab = "Planned"
 		planTabBtn.BackgroundColor3, planTabBtn.TextColor3 = THEME.Card, THEME.Accent
 		curTabBtn.BackgroundColor3, curTabBtn.TextColor3 = THEME.Input, THEME.Muted
-		planControls.Visible = true
-		renderHiveGrid()
-	end)
-
-	local function makePlanBtn(txt, xPos, wScale, cb)
-		local b = Instance.new("TextButton")
-		b.Size = UDim2.new(wScale, 0, 1, 0)
-		b.Position = UDim2.new(xPos, 0, 0, 0)
-		b.BackgroundColor3 = THEME.Card
-		b.BorderSizePixel = 0
-		b.Text = txt
-		b.Font = Enum.Font.GothamMedium
-		b.TextSize = 10
-		b.TextColor3 = THEME.Text
-		b.Parent = planControls
-		corner(b, 4)
-		b.MouseButton1Click:Connect(cb)
-	end
-
-	makePlanBtn("Copy Current", 0, 0.32, function()
-		table.clear(cfg.PlannedSlots)
-		for _, c in ipairs(snap.bees) do
-			cfg.PlannedSlots["x" .. c.col .. ":y" .. c.row] = { bee = c.beeType, gifted = c.gifted }
-		end
-		ctx.ConfigManager.ScheduleAutoSave()
-		renderHiveGrid()
-	end)
-	makePlanBtn("Clear", 0.34, 0.30, function()
-		table.clear(cfg.PlannedSlots)
-		ctx.ConfigManager.ScheduleAutoSave()
-		renderHiveGrid()
-	end)
-	makePlanBtn("Apply -> Target", 0.66, 0.34, function()
-		table.clear(cfg.TargetBees)
-		for _, p in pairs(cfg.PlannedSlots) do
-			local cur = cfg.TargetBees[p.bee]
-			cfg.TargetBees[p.bee] = { count = (cur and cur.count or 0) + 1, gifted = (cur and cur.gifted) or p.gifted }
-		end
-		ctx.ConfigManager.ScheduleAutoSave()
-		refreshBeeList()
+		hiveBoard.Visible = false
+		plannedPanel.Visible = true
 	end)
 
 	-- ========================
@@ -764,26 +884,27 @@ function HiveBuilderWindow.Open(ctx)
 		ctx.ConfigManager.ScheduleAutoSave()
 	end)
 
-	local nsgBtn = Instance.new("TextButton")
-	nsgBtn.Size = UDim2.new(1, 0, 0, 26)
-	nsgBtn.LayoutOrder = nextROrder()
-	nsgBtn.BackgroundColor3 = cfg.NeverSkipGifted and THEME.Success or THEME.Card
-	nsgBtn.BorderSizePixel = 0
-	nsgBtn.Text = "Never Skip Gifted: " .. (cfg.NeverSkipGifted and "ON" or "OFF")
-	nsgBtn.Font = Enum.Font.GothamMedium
-	nsgBtn.TextSize = 11
-	nsgBtn.TextColor3 = THEME.Text
-	nsgBtn.Parent = rightPanel
-	corner(nsgBtn, 5)
-	nsgBtn.MouseButton1Click:Connect(function()
-		cfg.NeverSkipGifted = not cfg.NeverSkipGifted
-		nsgBtn.BackgroundColor3 = cfg.NeverSkipGifted and THEME.Success or THEME.Card
-		nsgBtn.Text = "Never Skip Gifted: " .. (cfg.NeverSkipGifted and "ON" or "OFF")
+	local kfgBtn = Instance.new("TextButton")
+	kfgBtn.Size = UDim2.new(1, 0, 0, 26)
+	kfgBtn.LayoutOrder = nextROrder()
+	kfgBtn.BackgroundColor3 = cfg.KeepFirstGifted and THEME.Success or THEME.Card
+	kfgBtn.BorderSizePixel = 0
+	kfgBtn.Text = "Keep 1st Unique Gifted: " .. (cfg.KeepFirstGifted and "ON" or "OFF")
+	kfgBtn.Font = Enum.Font.GothamMedium
+	kfgBtn.TextSize = 10
+	kfgBtn.TextColor3 = THEME.Text
+	kfgBtn.Parent = rightPanel
+	corner(kfgBtn, 5)
+	kfgBtn.MouseButton1Click:Connect(function()
+		cfg.KeepFirstGifted = not cfg.KeepFirstGifted
+		kfgBtn.BackgroundColor3 = cfg.KeepFirstGifted and THEME.Success or THEME.Card
+		kfgBtn.Text = "Keep 1st Unique Gifted: " .. (cfg.KeepFirstGifted and "ON" or "OFF")
 		ctx.ConfigManager.ScheduleAutoSave()
 	end)
 
 	local beeNames = {}
 	for _, b in ipairs(allBees) do table.insert(beeNames, b.name) end
+	addMultiDropdown("Keep Gifted Dupes", beeNames, cfg.KeepGiftedDupes)
 	addMultiDropdown("Never Skip Bees", beeNames, cfg.NeverSkipBees)
 	addMultiDropdown("Never Skip Rarities", { "Common", "Rare", "Epic", "Legendary", "Mythic", "Event" }, cfg.NeverSkipRarities)
 
@@ -811,10 +932,14 @@ function HiveBuilderWindow.Open(ctx)
 
 	local function refreshSacLabel()
 		if #cfg.SacrificePriority == 0 then
-			sacListLbl.Text = "Empty (pick bee on left)"
+			sacListLbl.Text = "Empty (pick bee + Gifted mode on left)"
 		else
 			local p = {}
-			for i, name in ipairs(cfg.SacrificePriority) do table.insert(p, i .. "." .. name) end
+			for i, entry in ipairs(cfg.SacrificePriority) do
+				local b = type(entry) == "table" and entry.bee or tostring(entry)
+				local g = type(entry) == "table" and entry.gifted and "(G)" or ""
+				table.insert(p, i .. "." .. b .. g)
+			end
 			sacListLbl.Text = table.concat(p, " > ")
 		end
 	end
@@ -837,8 +962,10 @@ function HiveBuilderWindow.Open(ctx)
 	addSacBtn.Parent = sacRow
 	corner(addSacBtn, 4)
 	addSacBtn.MouseButton1Click:Connect(function()
-		for _, ex in ipairs(cfg.SacrificePriority) do if ex == brushBee then return end end
-		table.insert(cfg.SacrificePriority, brushBee)
+		for _, ex in ipairs(cfg.SacrificePriority) do
+			if type(ex) == "table" and ex.bee == brushBee and ex.gifted == brushGifted then return end
+		end
+		table.insert(cfg.SacrificePriority, { bee = brushBee, gifted = brushGifted })
 		refreshSacLabel()
 		ctx.ConfigManager.ScheduleAutoSave()
 	end)
