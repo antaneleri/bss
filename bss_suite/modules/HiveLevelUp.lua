@@ -5,6 +5,7 @@ local HiveData = Import("modules/HiveData.lua")
 local Teleport = Import("modules/Teleport.lua")
 
 local ConstructEvent = ReplicatedStorage.Events:WaitForChild("ConstructHiveCellFromEgg")
+local HiveLevelUp = { Running = false }
 
 function HiveLevelUp.FeedAllEvenly(totalBudget)
 	if HiveLevelUp.Running then return end
