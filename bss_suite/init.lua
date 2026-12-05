@@ -45,6 +45,7 @@ local StickerStack    = Import("modules/StickerStack.lua")
 local AutoAmulet      = Import("modules/AutoAmulet.lua")
 local RemoteControl   = Import("modules/RemoteControl.lua")
 local Interface       = Import("ui/Interface.lua")
+local HiveBuilderWindow = Import("ui/HiveBuilderWindow.lua")
 
 local Context = {
 	Config          = Config,
@@ -58,6 +59,7 @@ local Context = {
 	StickerStack    = StickerStack,
 	AutoAmulet      = AutoAmulet,
 	RemoteControl   = RemoteControl,
+	HiveBuilderWindow = HiveBuilderWindow,
 }
 
 function Context.Unload()
@@ -67,6 +69,7 @@ function Context.Unload()
 	AutoHiveBuilder.Stop()
 	HiveLevelUp.Stop()
 	State.Cleanup()
+	HiveBuilderWindow.Destroy()
 	Interface.Destroy()
 	getgenv().BSS_Suite = nil
 end
