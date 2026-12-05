@@ -15,12 +15,13 @@ return {
 		DelayBetweenRolls = 0.25,
 		-- Target counts: { ["Precise"] = { count = 10, gifted = false }, ... }
 		TargetBees = {},
-		-- Planned future slots: { ["x1:y1"] = { bee = "Precise", gifted = false }, ... }
-		PlannedSlots = {},
-		NeverSkipGifted = true,
+		-- Milestone rules when hive reaches N bees: { { atBees = 26, action = "Replace", fromBee = "Basic", fromGifted = false, toBee = "Precise", toGifted = false }, ... }
+		PlannedMilestones = {},
+		KeepFirstGifted = true,       -- Keep 1st unique Gifted of any bee (avoid losing Star Egg / Hive Bonus)
+		KeepGiftedDupes = {},         -- Bees whose Gifted duplicates will NOT be skipped
 		NeverSkipRarities = { Event = true, Mythic = true },
 		NeverSkipBees = {},
-		SacrificePriority = {}, -- Ordered array: { "Basic", "Brave", ... }
+		SacrificePriority = {},       -- Ordered array: { { bee = "Basic", gifted = false }, ... }
 	},
 
 	AutoAmulet = {
