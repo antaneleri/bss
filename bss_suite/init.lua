@@ -35,6 +35,7 @@ end
 
 local Config          = Import("core/Config.lua")
 local State           = Import("core/State.lua")
+local ConfigManager   = Import("core/ConfigManager.lua")
 local Tween           = Import("core/Tween.lua")
 local Teleport        = Import("modules/Teleport.lua")
 local HiveData        = Import("modules/HiveData.lua")
@@ -48,6 +49,7 @@ local Interface       = Import("ui/Interface.lua")
 local Context = {
 	Config          = Config,
 	State           = State,
+	ConfigManager   = ConfigManager,
 	Tween           = Tween,
 	Teleport        = Teleport,
 	HiveData        = HiveData,
@@ -70,9 +72,22 @@ function Context.Unload()
 end
 
 getgenv().BSS_Suite = Context
-Interface.Build(Context)
 
-RemoteControl.LoadLocal()
-if Config.Remote.AutoConnect then
-	RemoteControl.StartPolling()
+local function applyRuntimeState()
+	if Config.AutoAmulet.Enabled then
+		AutoAmulet.Start()
+	else
+		AutoAmulet.Stop()
+	end
+	if Config.Remote.AutoConnect then
+		RemoteControl.StartPolling()
+	else
+		RemoteControl.StopPolling()
+	end
 end
+
+Context.ApplyRuntimeState = applyRuntimeState
+ConfigManager.SetApplyCallback(applyRuntimeState)
+ConfigManager.Init()
+applyRuntimeState()
+Interface.Build(Context)
