@@ -120,4 +120,38 @@ function HiveData.GetHiveSnapshot()
 	}
 end
 
+function HiveData.GetBeeIcon(beeType, gifted)
+	local s = tostring(beeType)
+	local def = beeDefs[s] or beeDefs[s:gsub(" Bee$", "")] or beeDefs[s .. " Bee"]
+	if not def then return "" end
+	if gifted then
+		local gIcon = def.GiftedThumbnail or def.GiftedIcon or def.ThumbnailGifted or def.IconGifted
+		if gIcon and tostring(gIcon) ~= "" then return tostring(gIcon) end
+	end
+	return tostring(def.Thumbnail or def.Icon or def.Image or def.Face or "")
+end
+
+function HiveData.GetAllBees()
+	local list, seen = {}, {}
+	for k, def in pairs(beeDefs) do
+		local name = tostring(def.Name or k):gsub(" Bee$", "")
+		if not seen[name] and def.Rarity then
+			seen[name] = true
+			table.insert(list, {
+				name = name,
+				rarity = tostring(def.Rarity),
+				icon = HiveData.GetBeeIcon(name, false),
+				giftedIcon = HiveData.GetBeeIcon(name, true),
+			})
+		end
+	end
+	local rank = { Common = 1, Rare = 2, Epic = 3, Legendary = 4, Mythic = 5, Event = 6 }
+	table.sort(list, function(a, b)
+		local ra, rb = rank[a.rarity] or 9, rank[b.rarity] or 9
+		if ra ~= rb then return ra < rb end
+		return a.name < b.name
+	end)
+	return list
+end
+
 return HiveData
