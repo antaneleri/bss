@@ -762,19 +762,6 @@ function HiveBuilderWindow.Open(ctx)
 				hitbox.MouseLeave:Connect(function()
 					setHexColors(fillCol, edgeCol)
 				end)
-
-				if activeCenterTab == "Planned" then
-					hitbox.MouseButton1Click:Connect(function()
-						cfg.PlannedSlots[key] = { bee = brushBee, gifted = brushGifted }
-						ctx.ConfigManager.ScheduleAutoSave()
-						renderHiveGrid()
-					end)
-					hitbox.MouseButton2Click:Connect(function()
-						cfg.PlannedSlots[key] = nil
-						ctx.ConfigManager.ScheduleAutoSave()
-						renderHiveGrid()
-					end)
-				end
 			end
 		end
 	end
