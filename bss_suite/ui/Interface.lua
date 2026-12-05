@@ -588,6 +588,10 @@ function Interface.Build(ctx)
 	-- 2. Hive Level Up Tab
 	local feedTab = createTab("Hive Level Up")
 	addSection(feedTab, "Even Treat Feeder")
+	addSlider(ctx, feedTab, "Feed Delay (x0.01s)", 5, 150,
+		function() return math.floor((ctx.Config.HiveLevelUp.Delay or 0.35) * 100) end,
+		function(v) ctx.Config.HiveLevelUp.Delay = v / 100 end
+	)
 	addButton(feedTab, "Print Hive Snapshot (F9)", function()
 		local s = ctx.HiveData.GetHiveSnapshot()
 		print(string.format("[Hive] Bees: %d/%d | Treats: %d | Mult: x%.2f", #s.bees, s.unlockedSlots, s.treats, s.treatBondMult))
@@ -597,11 +601,10 @@ function Interface.Build(ctx)
 
 	-- 3. Auto Hive Builder Tab
 	local builderTab = createTab("Hive Builder")
-	addSection(builderTab, "Protections & Roll")
-	addToggle(ctx, builderTab, "Protect Gifted Bees",
-		function() return ctx.Config.AutoHiveBuilder.ProtectGifted end,
-		function(v) ctx.Config.AutoHiveBuilder.ProtectGifted = v end
-	)
+	addSection(builderTab, "Interactive Builder")
+	addButton(builderTab, "Open Hive Builder Studio", function()
+		ctx.HiveBuilderWindow.Open(ctx)
+	end, THEME.Accent)
 	addButton(builderTab, "Start Auto Builder", function() ctx.AutoHiveBuilder.Start() end, THEME.Success)
 	addButton(builderTab, "Stop Auto Builder", function() ctx.AutoHiveBuilder.Stop() end, THEME.Danger)
 
