@@ -6,8 +6,6 @@ local Teleport = Import("modules/Teleport.lua")
 
 local ConstructEvent = ReplicatedStorage.Events:WaitForChild("ConstructHiveCellFromEgg")
 
-local HiveLevelUp = { Running = false }
-
 function HiveLevelUp.FeedAllEvenly(totalBudget)
 	if HiveLevelUp.Running then return end
 	HiveLevelUp.Running = true
@@ -31,15 +29,23 @@ function HiveLevelUp.FeedAllEvenly(totalBudget)
 		return
 	end
 
+	local fedCount = 0
 	for _, cell in ipairs(snap.bees) do
 		if not HiveLevelUp.Running then break end
-		-- Feed exact perBee treats (or cap at treatsNeeded if desired)
-		pcall(function()
+		local ok = pcall(function()
 			ConstructEvent:InvokeServer(cell.col, cell.row, "Treat", perBee, false)
 		end)
-		task.wait(0.1)
+		if not ok then
+			task.wait(0.5)
+			ok = pcall(function()
+				ConstructEvent:InvokeServer(cell.col, cell.row, "Treat", perBee, false)
+			end)
+		end
+		if ok then fedCount = fedCount + 1 end
+		task.wait(math.max(0.05, tonumber(Config.HiveLevelUp.Delay) or 0.35))
 	end
 
+	print(string.format("[HiveLevelUp] Finished: fed %d/%d bees (%d treats each)", fedCount, #snap.bees, perBee))
 	HiveLevelUp.Running = false
 end
 
