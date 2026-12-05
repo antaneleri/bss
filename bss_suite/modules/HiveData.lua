@@ -162,8 +162,8 @@ function HiveData.GetAllBees()
 			table.insert(list, {
 				name = name,
 				rarity = tostring(def.Rarity),
-				icon = HiveData.GetBeeIcon(name, false),
-				giftedIcon = HiveData.GetBeeIcon(name, true),
+				icon = HiveData.GetBeeRenderIcon(name, false)
+				giftedIcon = HiveData.GetBeeRenderIcon(name, true)
 			})
 		end
 	end
