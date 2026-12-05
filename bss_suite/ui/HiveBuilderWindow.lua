@@ -53,7 +53,7 @@ local function formatMutas(m)
 	return table.concat(p, ", ")
 end
 
--- Exact flat-top regular hexagon built from 3 rotated rectangles (0, +60, -60)
+-- Clean flat-top hexagon (no corner overhang)
 local function createHexCell(parent, cx, cy, hexH, fillColor, edgeColor)
 	local outerW = math.ceil(hexH * 1.1547)
 	local container = Instance.new("Frame")
@@ -64,9 +64,10 @@ local function createHexCell(parent, cx, cy, hexH, fillColor, edgeColor)
 	container.Parent = parent
 
 	local outerRects, innerRects = {}, {}
-	local outerS = math.ceil(hexH / 1.73205)
-	local innerH = hexH - 3
-	local innerS = math.ceil(innerH / 1.73205)
+	-- Floor strictly below H/sqrt(3) so rotated corners never poke past top/bottom
+	local outerS = math.floor(hexH / 1.75)
+	local innerH = hexH - 4
+	local innerS = math.floor(innerH / 1.75)
 
 	for _, angle in ipairs({ 0, 60, -60 }) do
 		local o = Instance.new("Frame")
