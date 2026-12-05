@@ -8,23 +8,32 @@ local StatModifiers = require(ReplicatedStorage:WaitForChild("StatModifiers"))
 local HiveData = {}
 local beeDefs = {}
 
--- Load BeeTypes definitions safely
+-- Load ONLY BeeTypes (exclude Beequips)
 do
-	local guiFolder = ReplicatedStorage:FindFirstChild("Gui")
-	for _, obj in ipairs(ReplicatedStorage:GetDescendants()) do
-		if obj:IsA("ModuleScript") and obj.Name:lower():find("bee") and not (guiFolder and obj:IsDescendantOf(guiFolder)) then
-			local ok, mod = pcall(require, obj)
-			if ok and type(mod) == "table" then
-				local tbl = mod
-				if type(mod.GetTypes) == "function" then
-					local okT, resT = pcall(mod.GetTypes)
-					if okT and type(resT) == "table" then tbl = resT end
-				end
-				for k, v in pairs(tbl) do
-					if type(v) == "table" and (v.Rarity or v.ColorType or v.Movespeed) then
-						beeDefs[tostring(v.Name or k)] = v
-					end
-				end
+	local function loadBeeModule(modScript)
+		local ok, mod = pcall(require, modScript)
+		if not ok or type(mod) ~= "table" then return end
+		local tbl = mod
+		if type(mod.GetTypes) == "function" then
+			local okT, resT = pcall(mod.GetTypes)
+			if okT and type(resT) == "table" then tbl = resT end
+		end
+		for k, v in pairs(tbl) do
+			if type(v) == "table" and (v.Rarity or v.ColorType or v.Movespeed) then
+				beeDefs[tostring(v.Name or k)] = v
+			end
+		end
+	end
+
+	local beeTypesMod = ReplicatedStorage:FindFirstChild("BeeTypes")
+	if beeTypesMod and beeTypesMod:IsA("ModuleScript") then
+		loadBeeModule(beeTypesMod)
+	else
+		local guiFolder = ReplicatedStorage:FindFirstChild("Gui")
+		for _, obj in ipairs(ReplicatedStorage:GetDescendants()) do
+			local nl = obj.Name:lower()
+			if obj:IsA("ModuleScript") and nl:find("bee") and not nl:find("beequip") and not (guiFolder and obj:IsDescendantOf(guiFolder)) then
+				loadBeeModule(obj)
 			end
 		end
 	end
