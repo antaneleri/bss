@@ -4,6 +4,8 @@ local CoreGui = game:GetService("CoreGui")
 local Interface = {}
 local rootGui = nil
 local orderCounters = {}
+local refreshCallbacks = {}
+local suppressSync = false
 
 -- Soft, low-contrast desktop slate palette (1920x1080)
 local THEME = {
@@ -84,8 +86,7 @@ local function addButton(parent, text, callback, bgColor)
 	return btn
 end
 
-local function addToggle(parent, text, default, onChanged)
-	local state = default == true
+local function addToggle(ctx, parent, text, getter, setter)
 	local btn = Instance.new("TextButton")
 	btn.Size = UDim2.new(1, 0, 0, 34)
 	btn.LayoutOrder = nextOrder(parent)
@@ -110,30 +111,36 @@ local function addToggle(parent, text, default, onChanged)
 	local pill = Instance.new("Frame")
 	pill.Size = UDim2.new(0, 36, 0, 18)
 	pill.Position = UDim2.new(1, -46, 0.5, -9)
-	pill.BackgroundColor3 = state and THEME.Success or THEME.Input
 	pill.BorderSizePixel = 0
 	pill.Parent = btn
 	addCorner(pill, 9)
 
 	local knob = Instance.new("Frame")
 	knob.Size = UDim2.new(0, 12, 0, 12)
-	knob.Position = state and UDim2.new(1, -15, 0.5, -6) or UDim2.new(0, 3, 0.5, -6)
 	knob.BackgroundColor3 = THEME.Text
 	knob.BorderSizePixel = 0
 	knob.Parent = pill
 	addCorner(knob, 6)
 
-	btn.MouseButton1Click:Connect(function()
-		state = not state
+	local function refresh()
+		local state = getter() == true
 		pill.BackgroundColor3 = state and THEME.Success or THEME.Input
 		knob.Position = state and UDim2.new(1, -15, 0.5, -6) or UDim2.new(0, 3, 0.5, -6)
-		task.spawn(onChanged, state)
+	end
+
+	refresh()
+	table.insert(refreshCallbacks, refresh)
+
+	btn.MouseButton1Click:Connect(function()
+		local nextState = not (getter() == true)
+		setter(nextState)
+		refresh()
+		ctx.ConfigManager.ScheduleAutoSave()
 	end)
 	return btn
 end
 
-local function addSlider(ctx, parent, text, minVal, maxVal, defaultVal, onChanged)
-	local current = math.clamp(defaultVal or minVal, minVal, maxVal)
+local function addSlider(ctx, parent, text, minVal, maxVal, getter, setter)
 	local card = Instance.new("Frame")
 	card.Size = UDim2.new(1, 0, 0, 50)
 	card.LayoutOrder = nextOrder(parent)
@@ -146,7 +153,6 @@ local function addSlider(ctx, parent, text, minVal, maxVal, defaultVal, onChange
 	lbl.Size = UDim2.new(1, -24, 0, 22)
 	lbl.Position = UDim2.new(0, 12, 0, 4)
 	lbl.BackgroundTransparency = 1
-	lbl.Text = text .. ": " .. tostring(math.floor(current))
 	lbl.Font = Enum.Font.GothamMedium
 	lbl.TextSize = 13
 	lbl.TextColor3 = THEME.Text
@@ -164,19 +170,26 @@ local function addSlider(ctx, parent, text, minVal, maxVal, defaultVal, onChange
 	addCorner(track, 4)
 
 	local fill = Instance.new("Frame")
-	fill.Size = UDim2.new((current - minVal) / (maxVal - minVal), 0, 1, 0)
 	fill.BackgroundColor3 = THEME.Accent
 	fill.BorderSizePixel = 0
 	fill.Parent = track
 	addCorner(fill, 4)
 
+	local function refresh()
+		local val = math.clamp(tonumber(getter()) or minVal, minVal, maxVal)
+		fill.Size = UDim2.new((val - minVal) / (maxVal - minVal), 0, 1, 0)
+		lbl.Text = text .. ": " .. tostring(math.floor(val))
+	end
+
+	refresh()
+	table.insert(refreshCallbacks, refresh)
+
 	local sliding = false
 	local function updateFromX(x)
 		local rel = math.clamp((x - track.AbsolutePosition.X) / math.max(1, track.AbsoluteSize.X), 0, 1)
-		current = math.floor(minVal + (maxVal - minVal) * rel + 0.5)
-		fill.Size = UDim2.new((current - minVal) / (maxVal - minVal), 0, 1, 0)
-		lbl.Text = text .. ": " .. tostring(current)
-		onChanged(current)
+		local val = math.floor(minVal + (maxVal - minVal) * rel + 0.5)
+		setter(val)
+		refresh()
 	end
 
 	track.InputBegan:Connect(function(input)
@@ -191,14 +204,15 @@ local function addSlider(ctx, parent, text, minVal, maxVal, defaultVal, onChange
 		end
 	end))
 	ctx.State.TrackConnection(UserInputService.InputEnded:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1 then
+		if sliding and input.UserInputType == Enum.UserInputType.MouseButton1 then
 			sliding = false
+			ctx.ConfigManager.ScheduleAutoSave()
 		end
 	end))
 	return card
 end
 
-local function addInput(parent, labelText, placeholder, initialVal, onFocusLost)
+local function addInput(ctx, parent, labelText, placeholder, getter, setter, skipAutoSave)
 	local card = Instance.new("Frame")
 	card.Size = UDim2.new(1, 0, 0, 56)
 	card.LayoutOrder = nextOrder(parent)
@@ -225,7 +239,6 @@ local function addInput(parent, labelText, placeholder, initialVal, onFocusLost)
 	box.BorderSizePixel = 0
 	box.ClearTextOnFocus = false
 	box.ClipsDescendants = true
-	box.Text = tostring(initialVal or "")
 	box.PlaceholderText = placeholder or ""
 	box.PlaceholderColor3 = THEME.Muted
 	box.Font = Enum.Font.Gotham
@@ -240,18 +253,31 @@ local function addInput(parent, labelText, placeholder, initialVal, onFocusLost)
 	pad.PaddingRight = UDim.new(0, 8)
 	pad.Parent = box
 
-	box.FocusLost:Connect(function()
-		onFocusLost(box.Text)
+	local function refresh()
+		suppressSync = true
+		box.Text = tostring(getter() or "")
+		suppressSync = false
+	end
+
+	refresh()
+	table.insert(refreshCallbacks, refresh)
+
+	-- Save immediately on every edit (not just FocusLost)
+	box:GetPropertyChangedSignal("Text"):Connect(function()
+		if suppressSync then return end
+		setter(box.Text)
+		if not skipAutoSave then
+			ctx.ConfigManager.ScheduleAutoSave()
+		end
 	end)
-	return box
+	return box, refresh
 end
 
 local function addDropdown(parent, labelText, options, defaultOption, onSelected)
 	local selected = defaultOption or options[1] or ""
 	local isOpen = false
 	local itemH = 28
-	local totalContentH = #options * (itemH + 2) + 6
-	local listHeight = math.min(totalContentH, 175)
+	local listHeight = 34
 
 	local wrapper = Instance.new("Frame")
 	wrapper.Size = UDim2.new(1, 0, 0, 34)
@@ -273,7 +299,6 @@ local function addDropdown(parent, labelText, options, defaultOption, onSelected
 	titleLbl.Size = UDim2.new(1, -34, 1, 0)
 	titleLbl.Position = UDim2.new(0, 12, 0, 0)
 	titleLbl.BackgroundTransparency = 1
-	titleLbl.Text = labelText .. ": " .. selected
 	titleLbl.Font = Enum.Font.GothamMedium
 	titleLbl.TextSize = 13
 	titleLbl.TextColor3 = THEME.Text
@@ -291,13 +316,11 @@ local function addDropdown(parent, labelText, options, defaultOption, onSelected
 	arrow.Parent = header
 
 	local listFrame = Instance.new("ScrollingFrame")
-	listFrame.Size = UDim2.new(1, 0, 0, listHeight)
 	listFrame.Position = UDim2.new(0, 0, 0, 38)
 	listFrame.BackgroundColor3 = THEME.Surface
 	listFrame.BorderSizePixel = 0
 	listFrame.ScrollBarThickness = 4
 	listFrame.ScrollBarImageColor3 = THEME.Scroll
-	listFrame.CanvasSize = UDim2.new(0, 0, 0, totalContentH)
 	listFrame.Visible = false
 	listFrame.Parent = wrapper
 	addCorner(listFrame, 6)
@@ -320,43 +343,74 @@ local function addDropdown(parent, labelText, options, defaultOption, onSelected
 		wrapper.Size = isOpen and UDim2.new(1, 0, 0, 38 + listHeight) or UDim2.new(1, 0, 0, 34)
 	end
 
+	local dropdownObj = {}
+
+	function dropdownObj.SetOptions(newOptions, newSelected)
+		for _, ch in ipairs(listFrame:GetChildren()) do
+			if ch:IsA("TextButton") then ch:Destroy() end
+		end
+		options = newOptions or {}
+		selected = newSelected or options[1] or ""
+		titleLbl.Text = labelText .. ": " .. selected
+
+		local totalContentH = math.max(1, #options * (itemH + 2) + 6)
+		listHeight = math.min(totalContentH, 175)
+		listFrame.Size = UDim2.new(1, 0, 0, listHeight)
+		listFrame.CanvasSize = UDim2.new(0, 0, 0, totalContentH)
+		if isOpen then
+			wrapper.Size = UDim2.new(1, 0, 0, 38 + listHeight)
+		end
+
+		for i, opt in ipairs(options) do
+			local optBtn = Instance.new("TextButton")
+			optBtn.Size = UDim2.new(1, 0, 0, itemH)
+			optBtn.LayoutOrder = i
+			optBtn.BackgroundColor3 = (opt == selected) and THEME.Card or THEME.Input
+			optBtn.BorderSizePixel = 0
+			optBtn.Text = opt
+			optBtn.Font = Enum.Font.Gotham
+			optBtn.TextSize = 12
+			optBtn.TextColor3 = (opt == selected) and THEME.Accent or THEME.Text
+			optBtn.Parent = listFrame
+			addCorner(optBtn, 4)
+
+			optBtn.MouseButton1Click:Connect(function()
+				selected = opt
+				titleLbl.Text = labelText .. ": " .. selected
+				for _, ch in ipairs(listFrame:GetChildren()) do
+					if ch:IsA("TextButton") then
+						ch.BackgroundColor3 = (ch.Text == selected) and THEME.Card or THEME.Input
+						ch.TextColor3 = (ch.Text == selected) and THEME.Accent or THEME.Text
+					end
+				end
+				setOpen(false)
+				if onSelected then onSelected(selected) end
+			end)
+		end
+	end
+
+	function dropdownObj.GetSelected()
+		return selected
+	end
+
 	header.MouseButton1Click:Connect(function()
 		setOpen(not isOpen)
 	end)
 
-	for i, opt in ipairs(options) do
-		local optBtn = Instance.new("TextButton")
-		optBtn.Size = UDim2.new(1, 0, 0, itemH)
-		optBtn.LayoutOrder = i
-		optBtn.BackgroundColor3 = (opt == selected) and THEME.Card or THEME.Input
-		optBtn.BorderSizePixel = 0
-		optBtn.Text = opt
-		optBtn.Font = Enum.Font.Gotham
-		optBtn.TextSize = 12
-		optBtn.TextColor3 = (opt == selected) and THEME.Accent or THEME.Text
-		optBtn.Parent = listFrame
-		addCorner(optBtn, 4)
+	dropdownObj.SetOptions(options, selected)
+	return dropdownObj
+end
 
-		optBtn.MouseButton1Click:Connect(function()
-			selected = opt
-			titleLbl.Text = labelText .. ": " .. selected
-			for _, ch in ipairs(listFrame:GetChildren()) do
-				if ch:IsA("TextButton") then
-					ch.BackgroundColor3 = (ch.Text == selected) and THEME.Card or THEME.Input
-					ch.TextColor3 = (ch.Text == selected) and THEME.Accent or THEME.Text
-				end
-			end
-			setOpen(false)
-			if onSelected then onSelected(selected) end
-		end)
+function Interface.RefreshAll()
+	for _, fn in ipairs(refreshCallbacks) do
+		pcall(fn)
 	end
-
-	return wrapper
 end
 
 function Interface.Build(ctx)
 	Interface.Destroy()
 	table.clear(orderCounters)
+	table.clear(refreshCallbacks)
 
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "BSS_Suite_UI"
@@ -364,7 +418,6 @@ function Interface.Build(ctx)
 	gui.Parent = (typeof(gethui) == "function" and gethui()) or CoreGui
 	rootGui = gui
 
-	-- Main Window (1920x1080 desktop sizing)
 	local main = Instance.new("Frame")
 	main.Size = UDim2.fromOffset(660, 450)
 	main.Position = UDim2.new(0.5, -330, 0.5, -225)
@@ -373,7 +426,6 @@ function Interface.Build(ctx)
 	main.Parent = gui
 	addCorner(main, 10)
 
-	-- Floating Toggle Button (open/close menu)
 	local togglePill = Instance.new("TextButton")
 	togglePill.Size = UDim2.fromOffset(92, 30)
 	togglePill.Position = UDim2.new(0, 20, 0, 90)
@@ -397,7 +449,6 @@ function Interface.Build(ctx)
 		end
 	end))
 
-	-- Header
 	local header = Instance.new("Frame")
 	header.Size = UDim2.new(1, 0, 0, 40)
 	header.BackgroundColor3 = THEME.Surface
@@ -443,7 +494,6 @@ function Interface.Build(ctx)
 	addCorner(unloadBtn, 6)
 	unloadBtn.MouseButton1Click:Connect(ctx.Unload)
 
-	-- Narrower Sidebar (118px)
 	local sidebar = Instance.new("Frame")
 	sidebar.Size = UDim2.new(0, 118, 1, -56)
 	sidebar.Position = UDim2.new(0, 10, 0, 48)
@@ -463,7 +513,6 @@ function Interface.Build(ctx)
 	sidePad.PaddingRight = UDim.new(0, 6)
 	sidePad.Parent = sidebar
 
-	-- Content Container
 	local container = Instance.new("Frame")
 	container.Size = UDim2.new(1, -146, 1, -56)
 	container.Position = UDim2.new(0, 136, 0, 48)
@@ -517,13 +566,14 @@ function Interface.Build(ctx)
 		return page
 	end
 
-	-- 1. Teleport Tab (Dropdown + Tween Speed)
+	-- 1. Teleport Tab
 	local tpTab = createTab("Teleport")
 	local selectedLoc = ctx.Teleport.OrderedKeys[1] or "Own Hive"
 	addSection(tpTab, "Tween Settings")
-	addSlider(ctx, tpTab, "Tween Speed", 15, 200, ctx.Config.Tween.Speed, function(val)
-		ctx.Config.Tween.Speed = val
-	end)
+	addSlider(ctx, tpTab, "Tween Speed", 15, 200,
+		function() return ctx.Config.Tween.Speed end,
+		function(v) ctx.Config.Tween.Speed = v end
+	)
 	addSection(tpTab, "Locations")
 	addDropdown(tpTab, "Destination", ctx.Teleport.OrderedKeys, selectedLoc, function(choice)
 		selectedLoc = choice
@@ -548,9 +598,10 @@ function Interface.Build(ctx)
 	-- 3. Auto Hive Builder Tab
 	local builderTab = createTab("Hive Builder")
 	addSection(builderTab, "Protections & Roll")
-	addToggle(builderTab, "Protect Gifted Bees", ctx.Config.AutoHiveBuilder.ProtectGifted, function(v)
-		ctx.Config.AutoHiveBuilder.ProtectGifted = v
-	end)
+	addToggle(ctx, builderTab, "Protect Gifted Bees",
+		function() return ctx.Config.AutoHiveBuilder.ProtectGifted end,
+		function(v) ctx.Config.AutoHiveBuilder.ProtectGifted = v end
+	)
 	addButton(builderTab, "Start Auto Builder", function() ctx.AutoHiveBuilder.Start() end, THEME.Success)
 	addButton(builderTab, "Stop Auto Builder", function() ctx.AutoHiveBuilder.Stop() end, THEME.Danger)
 
@@ -567,59 +618,128 @@ function Interface.Build(ctx)
 	-- 5. Auto Amulet Tab
 	local amuletTab = createTab("Amulets")
 	addSection(amuletTab, "Background Evaluator")
-	addToggle(amuletTab, "Enable Auto Amulet Watcher", ctx.Config.AutoAmulet.Enabled, function(v)
-		ctx.Config.AutoAmulet.Enabled = v
-		if v then ctx.AutoAmulet.Start() else ctx.AutoAmulet.Stop() end
-	end)
-	addToggle(amuletTab, "Dry Run (Log Only)", ctx.Config.AutoAmulet.DryRun, function(v)
-		ctx.Config.AutoAmulet.DryRun = v
-	end)
+	addToggle(ctx, amuletTab, "Enable Auto Amulet Watcher",
+		function() return ctx.Config.AutoAmulet.Enabled end,
+		function(v)
+			ctx.Config.AutoAmulet.Enabled = v
+			if v then ctx.AutoAmulet.Start() else ctx.AutoAmulet.Stop() end
+		end
+	)
+	addToggle(ctx, amuletTab, "Dry Run (Log Only)",
+		function() return ctx.Config.AutoAmulet.DryRun end,
+		function(v) ctx.Config.AutoAmulet.DryRun = v end
+	)
 
 	-- 6. Webhook Tab
 	local whTab = createTab("Webhook")
 	local rCfg = ctx.Config.Remote
 	addSection(whTab, "Discord Webhook & Bot Remote")
-	addInput(whTab, "Webhook URL (saved locally)", "https://discord.com/api/webhooks/...", rCfg.WebhookUrl, function(t)
-		rCfg.WebhookUrl = t
-	end)
-	addInput(whTab, "Discord Bot Token (for !commands)", "Bot token...", rCfg.BotToken, function(t)
-		rCfg.BotToken = t
-	end)
-	addInput(whTab, "Discord Channel ID", "123456789012345678", rCfg.ChannelId, function(t)
-		rCfg.ChannelId = t
-	end)
-	addInput(whTab, "Allowed Discord User IDs (comma-sep)", "Your Discord User ID...", rCfg.AllowedUserIds, function(t)
-		rCfg.AllowedUserIds = t
-	end)
+	addInput(ctx, whTab, "Webhook URL", "https://discord.com/api/webhooks/...",
+		function() return rCfg.WebhookUrl end,
+		function(t) rCfg.WebhookUrl = t end
+	)
+	addInput(ctx, whTab, "Discord Bot Token (for !commands)", "Bot token...",
+		function() return rCfg.BotToken end,
+		function(t) rCfg.BotToken = t end
+	)
+	addInput(ctx, whTab, "Discord Channel ID", "123456789012345678",
+		function() return rCfg.ChannelId end,
+		function(t) rCfg.ChannelId = t end
+	)
+	addInput(ctx, whTab, "Allowed Discord User IDs (comma-sep)", "Your Discord User ID...",
+		function() return rCfg.AllowedUserIds end,
+		function(t) rCfg.AllowedUserIds = t end
+	)
 	addSection(whTab, "Multi-Account Management")
-	addInput(whTab, "This Account Alias (optional)", "e.g. main, alt1", rCfg.AccountAlias, function(t)
-		rCfg.AccountAlias = t
-	end)
-	addInput(whTab, "Managed Accounts List (comma-sep)", "main, alt1, Nickname2", rCfg.AddedAccounts, function(t)
-		rCfg.AddedAccounts = t
-	end)
-	addToggle(whTab, "Only Respond If In Managed List", rCfg.OnlyAddedAccounts, function(v)
-		rCfg.OnlyAddedAccounts = v
-	end)
-	addToggle(whTab, "Enable Discord Commands Polling", ctx.RemoteControl.Polling, function(v)
-		rCfg.AutoConnect = v
-		if v then ctx.RemoteControl.StartPolling() else ctx.RemoteControl.StopPolling() end
-	end)
-	addButton(whTab, "Save Local Config", function()
-		local ok = ctx.RemoteControl.SaveLocal()
-		print("[Remote] Local config saved:", ok)
-	end, THEME.Success)
+	addInput(ctx, whTab, "This Account Alias (optional)", "e.g. main, alt1",
+		function() return rCfg.AccountAlias end,
+		function(t) rCfg.AccountAlias = t end
+	)
+	addInput(ctx, whTab, "Managed Accounts List (comma-sep)", "main, alt1, Nickname2",
+		function() return rCfg.AddedAccounts end,
+		function(t) rCfg.AddedAccounts = t end
+	)
+	addToggle(ctx, whTab, "Only Respond If In Managed List",
+		function() return rCfg.OnlyAddedAccounts end,
+		function(v) rCfg.OnlyAddedAccounts = v end
+	)
+	addToggle(ctx, whTab, "Enable Discord Commands Polling",
+		function() return rCfg.AutoConnect end,
+		function(v)
+			rCfg.AutoConnect = v
+			if v then ctx.RemoteControl.StartPolling() else ctx.RemoteControl.StopPolling() end
+		end
+	)
 	addButton(whTab, "Test Webhook", function()
 		ctx.RemoteControl.SendWebhook("Webhook Test", "Connected from **" .. ctx.State.LocalPlayer.Name .. "**")
 	end)
 
-	-- Open Teleport tab by default
+	-- 7. Configs Tab
+	local cfgTab = createTab("Configs")
+	local cm = ctx.ConfigManager
+	local profileNameDraft = cm.ActiveProfile
+	local _, refreshNameBox = addInput(ctx, cfgTab, "Config Name", "default",
+		function() return profileNameDraft end,
+		function(t) profileNameDraft = t end,
+		true
+	)
+
+	addSection(cfgTab, "Saved Profiles")
+	local profilesDrop = addDropdown(cfgTab, "Selected", cm.ListProfiles(), cm.ActiveProfile, function(choice)
+		profileNameDraft = choice
+		refreshNameBox()
+	end)
+
+	addButton(cfgTab, "Save Config", function()
+		if cm.Save(profileNameDraft) then
+			profilesDrop.SetOptions(cm.ListProfiles(), cm.ActiveProfile)
+			refreshNameBox()
+			print("[Configs] Saved profile:", cm.ActiveProfile)
+		end
+	end, THEME.Success)
+
+	addButton(cfgTab, "Load Selected", function()
+		local target = profilesDrop.GetSelected()
+		if cm.Load(target) then
+			profileNameDraft = cm.ActiveProfile
+			Interface.RefreshAll()
+			profilesDrop.SetOptions(cm.ListProfiles(), cm.ActiveProfile)
+			print("[Configs] Loaded profile:", cm.ActiveProfile)
+		end
+	end)
+
+	addButton(cfgTab, "Set Selected as Autoload", function()
+		local target = profilesDrop.GetSelected()
+		cm.SetAutoload(target)
+		print("[Configs] Autoload set to:", cm.AutoloadProfile)
+	end)
+
+	addButton(cfgTab, "Delete Selected", function()
+		local target = profilesDrop.GetSelected()
+		if cm.Delete(target) then
+			profilesDrop.SetOptions(cm.ListProfiles(), cm.ActiveProfile)
+			print("[Configs] Deleted profile:", target)
+		end
+	end, THEME.Danger)
+
+	addSection(cfgTab, "Settings")
+	addToggle(ctx, cfgTab, "Auto-Save Changes",
+		function() return cm.AutoSave end,
+		function(v) cm.SetAutoSave(v) end
+	)
+	addButton(cfgTab, "Reset All to Defaults", function()
+		cm.ResetDefaults()
+		Interface.RefreshAll()
+		print("[Configs] Reset to defaults.")
+	end, THEME.Danger)
+
 	tpTab.Visible = true
 	tabBtns["Teleport"].TextColor3 = THEME.Accent
 end
 
 function Interface.Destroy()
 	table.clear(orderCounters)
+	table.clear(refreshCallbacks)
 	if rootGui then
 		pcall(function() rootGui:Destroy() end)
 		rootGui = nil
