@@ -21,29 +21,94 @@ local function setStatus(msg)
 	end
 end
 
-local function isProtected(beeType, isGifted)
+local function getGiftedCounts(bees)
+	local counts = {}
+	for _, cell in ipairs(bees) do
+		if cell.gifted then
+			counts[cell.beeType] = (counts[cell.beeType] or 0) + 1
+		end
+	end
+	return counts
+end
+
+local function isProtected(beeType, isGifted, giftedCounts)
 	local cfg = Config.AutoHiveBuilder
-	if cfg.NeverSkipGifted and isGifted then return true end
-	if cfg.NeverSkipBees and cfg.NeverSkipBees[beeType] then return true end
 	local rarity = HiveData.GetRarity(beeType)
+	if cfg.NeverSkipBees and cfg.NeverSkipBees[beeType] then return true end
 	if cfg.NeverSkipRarities and cfg.NeverSkipRarities[rarity] then return true end
+
+	if isGifted then
+		if cfg.KeepGiftedDupes and cfg.KeepGiftedDupes[beeType] then
+			return true
+		end
+		-- Keep 1st unique Gifted copy if KeepFirstGifted is enabled
+		if cfg.KeepFirstGifted and (giftedCounts[beeType] or 0) <= 1 then
+			return true
+		end
+	end
 	return false
 end
 
-local function buildDeficitAndCandidates(bees)
+local function applyMilestonesIfReady(snap)
+	local cfg = Config.AutoHiveBuilder
+	local beeCount = #snap.bees
+	for _, rule in ipairs(cfg.PlannedMilestones or {}) do
+		if not rule.applied and beeCount >= (tonumber(rule.atBees) or 999) then
+			if rule.action == "Replace" and rule.fromBee and rule.toBee then
+				local fromEntry = cfg.TargetBees[rule.fromBee]
+				if fromEntry and fromEntry.count and fromEntry.count > 0 then
+					fromEntry.count = fromEntry.count - 1
+					if fromEntry.count <= 0 then cfg.TargetBees[rule.fromBee] = nil end
+				end
+			end
+			if rule.toBee then
+				local toEntry = cfg.TargetBees[rule.toBee]
+				local cur = toEntry and toEntry.count or 0
+				local maxLim = (HiveData.GetRarity(rule.toBee) == "Event") and 1 or snap.unlockedSlots
+				if cur < maxLim then
+					cfg.TargetBees[rule.toBee] = {
+						count = cur + 1,
+						gifted = (toEntry and toEntry.gifted) or (rule.toGifted == true),
+					}
+				end
+			end
+			rule.applied = true
+		end
+	end
+end
+
+local function findEmptySlot(snap)
+	local occupied = {}
+	for _, c in ipairs(snap.bees) do
+		occupied[c.col .. ":" .. c.row] = true
+	end
+	local count = 0
+	for row = 1, 10 do
+		for col = 1, 5 do
+			count = count + 1
+			if count > snap.unlockedSlots then return nil end
+			if not occupied[col .. ":" .. row] then
+				return { col = col, row = row }
+			end
+		end
+	end
+	return nil
+end
+
+local function buildPlan(snap)
 	local cfg = Config.AutoHiveBuilder
 	local remaining = {}
 	for beeName, entry in pairs(cfg.TargetBees or {}) do
 		local cnt = type(entry) == "table" and (entry.count or 0) or (tonumber(entry) or 0)
 		local reqGifted = type(entry) == "table" and entry.gifted == true
 		if cnt > 0 then
-			remaining[beeName] = { count = cnt, gifted = reqGifted }
+			remaining[beeName] = { count = cnt, gifted = reqGifted, rarity = HiveData.GetRarity(beeName) }
 		end
 	end
 
-	-- Match already satisfied bees in current hive
+	-- Match Gifted bees first, then Normal bees (Gifted also satisfies Normal targets!)
 	local nonTargetCells = {}
-	for _, cell in ipairs(bees) do
+	for _, cell in ipairs(snap.bees) do
 		local req = remaining[cell.beeType]
 		if req and req.count > 0 and (not req.gifted or cell.gifted) then
 			req.count = req.count - 1
@@ -52,34 +117,51 @@ local function buildDeficitAndCandidates(bees)
 		end
 	end
 
+	local missingEventBee = nil
 	local totalNeeded = 0
-	for _, req in pairs(remaining) do
-		totalNeeded = totalNeeded + math.max(0, req.count)
-	end
-	if totalNeeded == 0 then
-		return remaining, nil, 0
-	end
-
-	-- 1. First pick unprotected filler cells
-	for _, cell in ipairs(nonTargetCells) do
-		if not isProtected(cell.beeType, cell.gifted) then
-			return remaining, cell, totalNeeded
-		end
-	end
-
-	-- 2. If all remaining non-target cells are protected, use SacrificePriority order
-	for _, sacBee in ipairs(cfg.SacrificePriority or {}) do
-		for _, cell in ipairs(bees) do
-			if cell.beeType == sacBee then
-				return remaining, cell, totalNeeded
+	for beeName, req in pairs(remaining) do
+		if req.count > 0 then
+			totalNeeded = totalNeeded + req.count
+			if req.rarity == "Event" and not missingEventBee then
+				missingEventBee = beeName
 			end
 		end
 	end
 
-	return remaining, nil, totalNeeded
+	if totalNeeded == 0 then
+		return remaining, nil, 0, nil
+	end
+
+	-- Empty unlocked slot takes priority
+	local emptySlot = findEmptySlot(snap)
+	if emptySlot then
+		return remaining, emptySlot, totalNeeded, missingEventBee
+	end
+
+	local giftedCounts = getGiftedCounts(snap.bees)
+
+	-- 1. Unprotected filler cells
+	for _, cell in ipairs(nonTargetCells) do
+		if not isProtected(cell.beeType, cell.gifted, giftedCounts) then
+			return remaining, cell, totalNeeded, missingEventBee
+		end
+	end
+
+	-- 2. SacrificePriority (strictly checks both beeType AND gifted status)
+	for _, sac in ipairs(cfg.SacrificePriority or {}) do
+		local sBee = type(sac) == "table" and sac.bee or tostring(sac)
+		local sGifted = type(sac) == "table" and (sac.gifted == true) or false
+		for _, cell in ipairs(snap.bees) do
+			if cell.beeType == sBee and cell.gifted == sGifted then
+				return remaining, cell, totalNeeded, missingEventBee
+			end
+		end
+	end
+
+	return remaining, nil, totalNeeded, missingEventBee
 end
 
-local function rollCellOnce(col, row, eggType)
+local function useItemOnCell(col, row, itemName)
 	local gotBee, gotGifted, done = nil, false, false
 	local conn
 	conn = BeePopupEvent.OnClientEvent:Connect(function(newBee, newGifted, _, _, _, cCol, cRow)
@@ -91,7 +173,7 @@ local function rollCellOnce(col, row, eggType)
 	end)
 
 	local ok = pcall(function()
-		ConstructEvent:InvokeServer(col, row, eggType, 1, false)
+		ConstructEvent:InvokeServer(col, row, itemName, 1, false)
 	end)
 
 	local t0 = os.clock()
@@ -117,34 +199,64 @@ function AutoHiveBuilder.Start()
 		local cfg = Config.AutoHiveBuilder
 		while AutoHiveBuilder.Running do
 			local stats = State.GetStats()
-			local eggType = cfg.EggType or "RoyalJelly"
-			local stock = (stats.Eggs and stats.Eggs[eggType]) or 0
-			if stock <= 0 then
-				setStatus("Out of " .. eggType)
-				break
-			end
-
 			local snap = HiveData.GetHiveSnapshot()
-			local remaining, targetCell, totalNeeded = buildDeficitAndCandidates(snap.bees)
+			applyMilestonesIfReady(snap)
+
+			local remaining, targetCell, totalNeeded, missingEventBee = buildPlan(snap)
 			if totalNeeded == 0 then
 				setStatus("Build complete!")
 				break
 			end
 			if not targetCell then
-				setStatus("No replaceable cells (all protected)")
+				setStatus("No replaceable cells")
+				break
+			end
+
+			-- If missing an Event bee, hatch via "<Name> Bee Egg"
+			if missingEventBee then
+				local eventEgg = missingEventBee .. " Bee Egg"
+				local hasEgg = (stats.Eggs and stats.Eggs[eventEgg] or 0) > 0
+				if hasEgg then
+					setStatus("Hatching " .. eventEgg .. "...")
+					useItemOnCell(targetCell.col, targetCell.row, eventEgg)
+					task.wait(0.3)
+					continue
+				else
+					setStatus("Missing " .. eventEgg)
+					break
+				end
+			end
+
+			-- Empty slot must hatch a Basic egg before rolling jelly
+			if not targetCell.beeType then
+				if (stats.Eggs and stats.Eggs.Basic or 0) > 0 then
+					setStatus(string.format("Hatching Basic in [x%d:y%d]", targetCell.col, targetCell.row))
+					useItemOnCell(targetCell.col, targetCell.row, "Basic")
+					task.wait(0.3)
+					continue
+				else
+					setStatus("Need Basic Egg for empty slot")
+					break
+				end
+			end
+
+			local eggType = cfg.EggType or "RoyalJelly"
+			if (stats.Eggs and stats.Eggs[eggType] or 0) <= 0 then
+				setStatus("Out of " .. eggType)
 				break
 			end
 
 			setStatus(string.format("Rolling [x%d:y%d] (%d left)...", targetCell.col, targetCell.row, totalNeeded))
-			local newBee, newGifted = rollCellOnce(targetCell.col, targetCell.row, eggType)
+			local newBee, newGifted = useItemOnCell(targetCell.col, targetCell.row, eggType)
 			if not newBee then
 				task.wait(0.3)
 			else
 				local req = remaining[newBee]
+				local giftedCounts = getGiftedCounts(HiveData.GetHiveSnapshot().bees)
 				if req and req.count > 0 and (not req.gifted or newGifted) then
-					setStatus(string.format("Got target %s at [x%d:y%d]!", newBee, targetCell.col, targetCell.row))
-				elseif isProtected(newBee, newGifted) then
-					setStatus(string.format("Kept protected %s at [x%d:y%d]", newBee, targetCell.col, targetCell.row))
+					setStatus(string.format("Got %s at [x%d:y%d]!", newBee, targetCell.col, targetCell.row))
+				elseif isProtected(newBee, newGifted, giftedCounts) then
+					setStatus(string.format("Kept %s%s at [x%d:y%d]", newGifted and "Gifted " or "", newBee, targetCell.col, targetCell.row))
 				end
 			end
 
