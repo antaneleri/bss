@@ -7,18 +7,20 @@ return {
 	HiveLevelUp = {
 		EvenFeed = true,
 		ReserveTreats = 0,
+		Delay = 0.35,
 	},
 
 	AutoHiveBuilder = {
-		EggType = "RoyalJelly",
-		DelayBetweenRolls = 0.15,
-		-- Target hive composition: { ["Precise"] = 10, ["Spicy"] = 10, ... }
+		EggType = "RoyalJelly", -- "RoyalJelly" or "StarJelly"
+		DelayBetweenRolls = 0.25,
+		-- Target counts: { ["Precise"] = { count = 10, gifted = false }, ... }
 		TargetBees = {},
-		-- Keep even if not in TargetBees
-		ProtectRarities = { Mythic = true },
-		ProtectGifted = true,
-		-- Sacrifice priority if an unexpected protected bee takes a slot
-		SacrificePriority = {},
+		-- Planned future slots: { ["x1:y1"] = { bee = "Precise", gifted = false }, ... }
+		PlannedSlots = {},
+		NeverSkipGifted = true,
+		NeverSkipRarities = { Event = true, Mythic = true },
+		NeverSkipBees = {},
+		SacrificePriority = {}, -- Ordered array: { "Basic", "Brave", ... }
 	},
 
 	AutoAmulet = {
