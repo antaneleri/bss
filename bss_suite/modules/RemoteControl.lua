@@ -1,6 +1,7 @@
 local HttpService = game:GetService("HttpService")
 local Import = ...
 local Config = Import("core/Config.lua")
+local ConfigManager = Import("core/ConfigManager.lua")
 local State = Import("core/State.lua")
 local Tween = Import("core/Tween.lua")
 local Teleport = Import("modules/Teleport.lua")
@@ -34,44 +35,11 @@ local function splitCSV(str)
 end
 
 function RemoteControl.SaveLocal()
-	if typeof(writefile) ~= "function" then return false end
-	local cfg = Config.Remote
-	local payload = {
-		WebhookUrl = cfg.WebhookUrl,
-		BotToken = cfg.BotToken,
-		ChannelId = cfg.ChannelId,
-		AllowedUserIds = cfg.AllowedUserIds,
-		AccountAlias = cfg.AccountAlias,
-		AddedAccounts = cfg.AddedAccounts,
-		OnlyAddedAccounts = cfg.OnlyAddedAccounts,
-		AutoConnect = cfg.AutoConnect,
-		TweenSpeed = Config.Tween.Speed,
-	}
-	local ok = pcall(writefile, LOCAL_FILE, HttpService:JSONEncode(payload))
-	return ok
+	return ConfigManager.Save(ConfigManager.ActiveProfile)
 end
 
 function RemoteControl.LoadLocal()
-	if typeof(isfile) ~= "function" or typeof(readfile) ~= "function" then return false end
-	if not isfile(LOCAL_FILE) then return false end
-	local okRead, raw = pcall(readfile, LOCAL_FILE)
-	if not okRead then return false end
-	local okDec, data = pcall(HttpService.JSONDecode, HttpService, raw)
-	if not okDec or type(data) ~= "table" then return false end
-
-	local cfg = Config.Remote
-	for _, key in ipairs({
-		"WebhookUrl", "BotToken", "ChannelId", "AllowedUserIds",
-		"AccountAlias", "AddedAccounts", "OnlyAddedAccounts", "AutoConnect",
-	}) do
-		if data[key] ~= nil then
-			cfg[key] = data[key]
-		end
-	end
-	if type(data.TweenSpeed) == "number" then
-		Config.Tween.Speed = data.TweenSpeed
-	end
-	return true
+	return ConfigManager.Load(ConfigManager.ActiveProfile)
 end
 
 function RemoteControl.SendWebhook(title, description, color)
