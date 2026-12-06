@@ -574,6 +574,7 @@ function HiveBuilderWindow.Open(ctx)
 	beeScroll.Size = UDim2.new(1, -12, 1, -90)
 	beeScroll.Position = UDim2.new(0, 6, 0, 84)
 	beeScroll.BackgroundTransparency = 1
+	beeScroll.ClipsDescendants = true
 	beeScroll.BorderSizePixel = 0
 	beeScroll.ScrollBarThickness = 3
 	beeScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
@@ -1209,15 +1210,27 @@ function HiveBuilderWindow.Open(ctx)
 		end)
 	end))
 
+	local function syncWithServerAsync()
+		task.spawn(function()
+			ctx.State.RefreshStats()
+			if builderGui and builderGui.Enabled and not ctx.AutoHiveBuilder.Running then
+				renderHiveGrid()
+				updateBeeCounters()
+			end
+		end)
+	end
+
 	ctx.State.TrackConnection(gui:GetPropertyChangedSignal("Enabled"):Connect(function()
 		if gui.Enabled then
 			renderHiveGrid()
 			updateBeeCounters()
+			syncWithServerAsync()
 		end
 	end))
 
 	refreshBeeList()
 	renderHiveGrid()
+	syncWithServerAsync()
 end
 
 function HiveBuilderWindow.Destroy()
