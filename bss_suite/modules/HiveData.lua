@@ -7,6 +7,7 @@ local StatModifiers = require(ReplicatedStorage:WaitForChild("StatModifiers"))
 
 local HiveData = {}
 local beeDefs = {}
+local beeVisuals = {}
 
 -- Load ONLY BeeTypes (exclude Beequips)
 do
@@ -163,6 +164,40 @@ function HiveData.GetAllBees()
 		return a.name < b.name
 	end)
 	return list
+end
+
+function HiveData.GetBeeFaceVisual(beeType)
+	local key = tostring(beeType):gsub("%s+Bee$", "")
+	if next(beeVisuals) == nil then
+		local sg = State.LocalPlayer.PlayerGui:FindFirstChild("ScreenGui")
+		local menus = sg and sg:FindFirstChild("Menus")
+		local bees = menus and menus:FindFirstChild("Bees", true)
+		local content = bees and bees:FindFirstChild("Content")
+		if content then
+			for _, btn in ipairs(content:GetDescendants()) do
+				if btn:IsA("ImageButton") and btn:FindFirstChild("Icon") then
+					local lbl = btn:FindFirstChildWhichIsA("TextLabel", true)
+					if lbl and lbl.Text ~= "" then
+						local bName = lbl.Text:gsub("%s+Bee$", "")
+						beeVisuals[bName] = {
+							image = btn.Icon.Image,
+							imageColor = btn.Icon.ImageColor3,
+							bgColor = btn.BackgroundColor3,
+						}
+					end
+				end
+			end
+		end
+	end
+
+	if beeVisuals[key] then
+		return beeVisuals[key]
+	end
+	return {
+		image = HiveData.GetBeeFaceIcon(key, false),
+		imageColor = Color3.new(1, 1, 1),
+		bgColor = Color3.fromRGB(36, 40, 50),
+	}
 end
 
 return HiveData
