@@ -134,10 +134,10 @@ function HiveData.GetBeeFaceIcon(beeType, gifted)
 	local def = beeDefs[s] or beeDefs[s:gsub(" Bee$", "")] or beeDefs[s .. " Bee"]
 	if not def then return "" end
 	if gifted then
-		local g = def.GiftedFaceTexture or def.GiftedFace or def.FaceTexture
+		local g = def.GiftedFaceOutline or def.FaceOutline
 		if g and tostring(g) ~= "" then return tostring(g) end
 	end
-	return tostring(def.FaceTexture or def.Face or def.Icon or def.Thumbnail or "")
+	return tostring(def.FaceOutline or def.FaceTexture or def.Thumbnail or "")
 end
 
 HiveData.GetBeeIcon = HiveData.GetBeeFaceIcon
