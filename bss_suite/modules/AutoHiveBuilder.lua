@@ -205,7 +205,19 @@ local function computeJellySettings(remNormal, remGifted, cfg)
 	local minProtRank = getMinProtectedRarityRank(cfg)
 
 	if cfg.FreeRollMode then
-		if minProtRank <= 3 then
+		local untilMode = cfg.FreeRollUntil or "None"
+		local reqGifted = (cfg.FreeRollRequireGifted == true)
+
+		if untilMode == "Mythic" then
+			base.RollToMythic = true
+			return base, true, nil
+		elseif untilMode == "Legendary" then
+			base.RollToLegendary = true
+			return base, true, nil
+		elseif reqGifted then
+			base.RollToGifted = true
+			return base, true, nil
+		elseif minProtRank <= 3 then
 			return base, false, nil
 		elseif minProtRank == 4 then
 			base.RollToLegendary = true
@@ -330,15 +342,11 @@ local function buildPlan(snap, activeFreeCell)
 	local totalConfigured = 0
 
 	if cfg.FreeRollMode then
-		-- Continue finishing the currently rolled sacrifice slot until it lands on a protected/target bee
+		-- Continue finishing the currently rolled sacrifice slot until free-roll stop criteria are met
 		if activeFreeCell then
-			local giftedCounts = getGiftedCounts(snap.bees)
 			for _, cell in ipairs(snap.bees) do
 				if cell.col == activeFreeCell.col and cell.row == activeFreeCell.row then
-					if not isProtected(cell.beeType, cell.gifted, giftedCounts) then
-						return remNormal, remGifted, cell, 1, nil, 0, nil
-					end
-					break
+					return remNormal, remGifted, cell, 1, nil, 0, nil
 				end
 			end
 		end
@@ -521,6 +529,8 @@ function AutoHiveBuilder.Start()
 				break
 			end
 			if totalNeeded == 0 then
+				cfg.HasCustomTargets = false
+				ConfigManager.ScheduleAutoSave()
 				setStatus("Build complete!")
 				break
 			end
@@ -586,8 +596,8 @@ function AutoHiveBuilder.Start()
 			applyJellySettings(jellyDesired)
 
 			local modeTag = cfg.FastRoll and ("Fast->" .. tostring(jellyDesired.RollToBeeType))
-				or (jellyDesired.RollToMythic and "Mythic")
-				or (jellyDesired.RollToLegendary and "Leg")
+				or (jellyDesired.RollToMythic and (cfg.FreeRollMode and cfg.FreeRollRequireGifted and "G-Mythic" or "Mythic"))
+				or (jellyDesired.RollToLegendary and (cfg.FreeRollMode and cfg.FreeRollRequireGifted and "G-Leg" or "Leg"))
 				or (jellyDesired.RollToGifted and "Gifted")
 				or "Single"
 
@@ -619,7 +629,22 @@ function AutoHiveBuilder.Start()
 
 				if cfg.FreeRollMode then
 					rolledAnyFree = true
-					if protectedHit or fastHit then
+					local untilMode = cfg.FreeRollUntil or "None"
+					local reqGifted = (cfg.FreeRollRequireGifted == true)
+					local freeDone = false
+
+					if cfg.FastRoll and fastTarget then
+						freeDone = (reqGifted and (newBee == fastTarget and newGifted))
+							or (not reqGifted and (fastHit or protectedHit))
+					elseif untilMode ~= "None" or reqGifted then
+						local rk = RARITY_RANK[HiveData.GetRarity(newBee)] or 1
+						local minRk = (untilMode == "Mythic" and 5) or (untilMode == "Legendary" and 4) or 1
+						freeDone = (rk >= minRk) and (not reqGifted or newGifted)
+					else
+						freeDone = protectedHit
+					end
+
+					if freeDone then
 						activeFreeCell = nil
 						setStatus(string.format("Kept %s%s at [x%d:y%d]", newGifted and "Gifted " or "", newBee, targetCell.col, targetCell.row))
 					else
