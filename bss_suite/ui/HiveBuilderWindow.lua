@@ -588,18 +588,19 @@ function HiveBuilderWindow.Open(ctx)
 					refreshBeeList()
 				end)
 
-				local vis = ctx.HiveData.GetBeeFaceVisual(b.name)
+				local vis = ctx.HiveData.GetBeeFaceVisual(b.name, brushGifted)
 				local faceBg = Instance.new("Frame")
 				faceBg.Size = UDim2.fromOffset(36, 36)
 				faceBg.Position = UDim2.new(0.5, -18, 0, 3)
 				faceBg.BackgroundColor3 = vis.bgColor
+				faceBg.ClipsDescendants = true
 				faceBg.BorderSizePixel = 0
 				faceBg.ZIndex = 1
 				faceBg.Parent = selectBtn
 				corner(faceBg, 6)
 
 				local icon = Instance.new("ImageLabel")
-				icon.Size = UDim2.fromScale(0.84, 0.84)
+				icon.Size = UDim2.fromScale(1, 1)
 				icon.Position = UDim2.fromScale(0.5, 0.5)
 				icon.AnchorPoint = Vector2.new(0.5, 0.5)
 				icon.ScaleType = Enum.ScaleType.Fit
@@ -729,15 +730,15 @@ function HiveBuilderWindow.Open(ctx)
 				local staggerY = (col % 2 == 0) and (-dy * 0.5) or 0
 				local cy = bottomY - (row - 1) * dy + staggerY
 
-				local vis = displayBee and ctx.HiveData.GetBeeFaceVisual(displayBee) or nil
+				local vis = displayBee and ctx.HiveData.GetBeeFaceVisual(displayBee, displayGifted) or nil
 				local fillCol = vis and vis.bgColor or (displayGifted and THEME.GiftedBg or THEME.HexFill)
 				local edgeCol = displayGifted and THEME.Gifted or THEME.HexEdge
 				local hex, hitbox, setHexColors = createHexCell(hiveBoard, cx, cy, hexH, fillCol, edgeCol)
 
 				if displayBee and vis then
 					local img = Instance.new("ImageLabel")
-					img.Size = UDim2.fromOffset(22, 22)
-					img.Position = UDim2.fromScale(0.6, 0.5)
+					img.Size = UDim2.fromOffset(25, 25)
+					img.Position = UDim2.fromScale(0.58, 0.5)
 					img.AnchorPoint = Vector2.new(0.5, 0.5)
 					img.ScaleType = Enum.ScaleType.Fit
 					img.BackgroundTransparency = 1
