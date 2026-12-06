@@ -79,7 +79,7 @@ local function resetJellySettings()
 		RollToMythic = false,
 		RollToGifted = false,
 		RollToMutation = false,
-		RollToBeeType = "",
+		RollToBeeType = false,
 		RollToBeeTypeIgnoreHigher = false,
 	}
 	for k, v in pairs(cleanState) do
