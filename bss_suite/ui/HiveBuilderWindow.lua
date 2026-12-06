@@ -483,19 +483,57 @@ function HiveBuilderWindow.Open(ctx)
 	end)
 	refreshMilestoneRules()
 
+	local function readTargetCounts(entry)
+		if type(entry) ~= "table" then
+			return tonumber(entry) or 0, 0
+		end
+		if type(entry.gifted) == "boolean" then
+			local c = tonumber(entry.count) or 0
+			return entry.gifted and 0 or c, entry.gifted and c or 0
+		end
+		return tonumber(entry.normal) or 0, tonumber(entry.gifted) or 0
+	end
+
+	local function writeTargetCounts(beeName, nCount, gCount)
+		nCount = math.max(0, math.floor(nCount or 0))
+		gCount = math.max(0, math.floor(gCount or 0))
+		if nCount == 0 and gCount == 0 then
+			cfg.TargetBees[beeName] = nil
+		else
+			cfg.TargetBees[beeName] = { normal = nCount, gifted = gCount }
+		end
+	end
+
+	local function syncTargetsFromHive(currentSnap)
+		table.clear(cfg.TargetBees)
+		for _, cell in ipairs(currentSnap.bees) do
+			local n, g = readTargetCounts(cfg.TargetBees[cell.beeType])
+			if cell.gifted then g = g + 1 else n = n + 1 end
+			writeTargetCounts(cell.beeType, n, g)
+		end
+		ctx.ConfigManager.ScheduleAutoSave()
+	end
+
 	local function getTotalTargetCount()
 		local sum = 0
 		for _, v in pairs(cfg.TargetBees) do
-			sum = sum + (type(v) == "table" and (v.count or 0) or (tonumber(v) or 0))
+			local n, g = readTargetCounts(v)
+			sum = sum + n + g
 		end
 		return sum
+	end
+
+	if next(cfg.TargetBees) == nil and #snap.bees > 0 then
+		syncTargetsFromHive(snap)
 	end
 
 	local renderHiveGrid
 	local refreshBeeList
 	local updateBeeCounters
+	local refreshTargetColors
 	local hexSlots = {}
 	local ownedTagLabels = {}
+	local targetCountLabels = {}
 
 	-- ========================
 	-- LEFT PANEL (3-Col Bee Faces)
@@ -588,22 +626,55 @@ function HiveBuilderWindow.Open(ctx)
 	beeGridLayout.Parent = beeScroll
 
 	local function getCurrentHiveCounts()
-		local counts = {}
+		local normCounts, giftCounts = {}, {}
 		for _, cell in ipairs(snap.bees) do
-			counts[cell.beeType] = (counts[cell.beeType] or 0) + 1
+			if cell.gifted then
+				giftCounts[cell.beeType] = (giftCounts[cell.beeType] or 0) + 1
+			else
+				normCounts[cell.beeType] = (normCounts[cell.beeType] or 0) + 1
+			end
 		end
-		return counts
+		return normCounts, giftCounts
+	end
+
+	refreshTargetColors = function()
+		local total = getTotalTargetCount()
+		local isOver = total > snap.unlockedSlots
+		slotCounterLbl.Text = string.format("%d/%d", total, snap.unlockedSlots)
+		slotCounterLbl.TextColor3 = isOver and THEME.Danger or THEME.Text
+
+		local normCounts, giftCounts = getCurrentHiveCounts()
+		local ownedMap = brushGifted and giftCounts or normCounts
+
+		for beeName, lbl in pairs(targetCountLabels) do
+			if lbl and lbl.Parent then
+				local n, g = readTargetCounts(cfg.TargetBees[beeName])
+				local modeVal = brushGifted and g or n
+				local ownedVal = ownedMap[beeName] or 0
+				lbl.Text = tostring(modeVal)
+				if isOver and modeVal > ownedVal then
+					lbl.TextColor3 = THEME.Danger
+				elseif modeVal ~= ownedVal then
+					lbl.TextColor3 = THEME.Accent
+				elseif modeVal > 0 then
+					lbl.TextColor3 = THEME.Text
+				else
+					lbl.TextColor3 = THEME.Muted
+				end
+			end
+		end
 	end
 
 	updateBeeCounters = function()
 		snap = ctx.HiveData.GetHiveSnapshot()
-		local ownedCounts = getCurrentHiveCounts()
+		local normCounts, giftCounts = getCurrentHiveCounts()
+		local ownedMap = brushGifted and giftCounts or normCounts
 		for beeName, lbl in pairs(ownedTagLabels) do
 			if lbl and lbl.Parent then
-				lbl.Text = tostring(ownedCounts[beeName] or 0)
+				lbl.Text = tostring(ownedMap[beeName] or 0)
 			end
 		end
-		slotCounterLbl.Text = string.format("%d/%d", getTotalTargetCount(), snap.unlockedSlots)
+		refreshTargetColors()
 	end
 
 	refreshBeeList = function()
@@ -611,9 +682,10 @@ function HiveBuilderWindow.Open(ctx)
 			if ch:IsA("Frame") then ch:Destroy() end
 		end
 		table.clear(ownedTagLabels)
+		table.clear(targetCountLabels)
 		snap = ctx.HiveData.GetHiveSnapshot()
-		local ownedCounts = getCurrentHiveCounts()
-		local maxCap = snap.unlockedSlots
+		local normCounts, giftCounts = getCurrentHiveCounts()
+		local ownedCounts = brushGifted and giftCounts or normCounts
 
 		local order = 0
 		for _, b in ipairs(allBees) do
@@ -628,8 +700,8 @@ function HiveBuilderWindow.Open(ctx)
 				card.Parent = beeScroll
 				corner(card, 5)
 
-				local curEntry = cfg.TargetBees[b.name]
-				local curTarget = type(curEntry) == "table" and (curEntry.count or 0) or (tonumber(curEntry) or 0)
+				local nTarget, gTarget = readTargetCounts(cfg.TargetBees[b.name])
+				local curTarget = brushGifted and gTarget or nTarget
 
 				local selectBtn = Instance.new("TextButton")
 				selectBtn.Size = UDim2.new(1, 0, 0, 62)
@@ -706,8 +778,9 @@ function HiveBuilderWindow.Open(ctx)
 				cntLbl.Text = tostring(curTarget)
 				cntLbl.Font = Enum.Font.GothamBold
 				cntLbl.TextSize = 10
-				cntLbl.TextColor3 = (curTarget > 0) and THEME.Accent or THEME.Muted
+				cntLbl.TextColor3 = THEME.Muted
 				cntLbl.Parent = card
+				targetCountLabels[b.name] = cntLbl
 
 				local plusBtn = Instance.new("TextButton")
 				plusBtn.Size = UDim2.fromOffset(20, 18)
@@ -722,31 +795,38 @@ function HiveBuilderWindow.Open(ctx)
 				corner(plusBtn, 3)
 
 				minusBtn.MouseButton1Click:Connect(function()
-					local entry = cfg.TargetBees[b.name]
-					local cur = type(entry) == "table" and (entry.count or 0) or (tonumber(entry) or 0)
-					local val = math.max(0, cur - 1)
-					cfg.TargetBees[b.name] = (val > 0) and { count = val, gifted = brushGifted } or nil
-					cntLbl.Text = tostring(val)
-					cntLbl.TextColor3 = (val > 0) and THEME.Accent or THEME.Muted
-					slotCounterLbl.Text = string.format("%d/%d", getTotalTargetCount(), snap.unlockedSlots)
+					local n, g = readTargetCounts(cfg.TargetBees[b.name])
+					if brushGifted then
+						g = math.max(0, g - 1)
+					else
+						n = math.max(0, n - 1)
+					end
+					writeTargetCounts(b.name, n, g)
+					refreshTargetColors()
 					ctx.ConfigManager.ScheduleAutoSave()
 				end)
 
 				plusBtn.MouseButton1Click:Connect(function()
-					local entry = cfg.TargetBees[b.name]
-					local cur = type(entry) == "table" and (entry.count or 0) or (tonumber(entry) or 0)
-					if getTotalTargetCount() >= snap.unlockedSlots then return end
-					if b.rarity == "Event" and cur >= 1 then return end
-					local val = cur + 1
-					cfg.TargetBees[b.name] = { count = val, gifted = brushGifted }
-					cntLbl.Text = tostring(val)
-					cntLbl.TextColor3 = THEME.Accent
-					slotCounterLbl.Text = string.format("%d/%d", getTotalTargetCount(), snap.unlockedSlots)
+					local n, g = readTargetCounts(cfg.TargetBees[b.name])
+					if b.rarity == "Event" then
+						-- Event bees are unique (max 1 total); clicking + in Gifted mode converts Normal -> Gifted
+						if brushGifted then
+							if g >= 1 then return end
+							n, g = 0, 1
+						else
+							if n >= 1 then return end
+							n, g = 1, 0
+						end
+					else
+						if brushGifted then g = g + 1 else n = n + 1 end
+					end
+					writeTargetCounts(b.name, n, g)
+					refreshTargetColors()
 					ctx.ConfigManager.ScheduleAutoSave()
 				end)
 			end
 		end
-		slotCounterLbl.Text = string.format("%d/%d", getTotalTargetCount(), maxCap)
+		refreshTargetColors()
 	end
 
 	searchBox:GetPropertyChangedSignal("Text"):Connect(function()
@@ -1183,6 +1263,49 @@ function HiveBuilderWindow.Open(ctx)
 	stopBtn.Parent = rightPanel
 	corner(stopBtn, 5)
 	stopBtn.MouseButton1Click:Connect(function() ctx.AutoHiveBuilder.Stop() end)
+
+	local syncRow = Instance.new("Frame")
+	syncRow.Size = UDim2.new(1, 0, 0, 24)
+	syncRow.LayoutOrder = nextROrder()
+	syncRow.BackgroundTransparency = 1
+	syncRow.Parent = rightPanel
+
+	local syncHiveBtn = Instance.new("TextButton")
+	syncHiveBtn.Size = UDim2.new(0.58, 0, 1, 0)
+	syncHiveBtn.BackgroundColor3 = THEME.Card
+	syncHiveBtn.BorderSizePixel = 0
+	syncHiveBtn.Text = "Sync from Hive"
+	syncHiveBtn.Font = Enum.Font.GothamMedium
+	syncHiveBtn.TextSize = 10
+	syncHiveBtn.TextColor3 = THEME.Accent
+	syncHiveBtn.Parent = syncRow
+	corner(syncHiveBtn, 4)
+	syncHiveBtn.MouseButton1Click:Connect(function()
+		task.spawn(function()
+			ctx.State.RefreshStats()
+			snap = ctx.HiveData.GetHiveSnapshot()
+			syncTargetsFromHive(snap)
+			renderHiveGrid()
+			updateBeeCounters()
+		end)
+	end)
+
+	local clearTargetsBtn = Instance.new("TextButton")
+	clearTargetsBtn.Size = UDim2.new(0.4, 0, 1, 0)
+	clearTargetsBtn.Position = UDim2.new(0.6, 0, 0, 0)
+	clearTargetsBtn.BackgroundColor3 = THEME.Card
+	clearTargetsBtn.BorderSizePixel = 0
+	clearTargetsBtn.Text = "Clear"
+	clearTargetsBtn.Font = Enum.Font.GothamMedium
+	clearTargetsBtn.TextSize = 10
+	clearTargetsBtn.TextColor3 = THEME.Danger
+	clearTargetsBtn.Parent = syncRow
+	corner(clearTargetsBtn, 4)
+	clearTargetsBtn.MouseButton1Click:Connect(function()
+		table.clear(cfg.TargetBees)
+		ctx.ConfigManager.ScheduleAutoSave()
+		refreshTargetColors()
+	end)
 
 	-- Live sync on manual egg hatch / royal jelly roll / reopen
 	local beePopup = ReplicatedStorage.Events:WaitForChild("BeePopup")
