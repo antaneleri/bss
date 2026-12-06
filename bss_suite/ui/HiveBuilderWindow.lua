@@ -511,6 +511,7 @@ function HiveBuilderWindow.Open(ctx)
 			if cell.gifted then g = g + 1 else n = n + 1 end
 			writeTargetCounts(cell.beeType, n, g)
 		end
+		cfg.HasCustomTargets = false
 		ctx.ConfigManager.ScheduleAutoSave()
 	end
 
@@ -523,7 +524,7 @@ function HiveBuilderWindow.Open(ctx)
 		return sum
 	end
 
-	if next(cfg.TargetBees) == nil and #snap.bees > 0 then
+	if (not cfg.HasCustomTargets or next(cfg.TargetBees) == nil) and #snap.bees > 0 then
 		syncTargetsFromHive(snap)
 	end
 
@@ -804,6 +805,7 @@ function HiveBuilderWindow.Open(ctx)
 					else
 						n = math.max(0, n - 1)
 					end
+					cfg.HasCustomTargets = true
 					writeTargetCounts(b.name, n, g)
 					refreshTargetColors()
 					ctx.ConfigManager.ScheduleAutoSave()
@@ -823,6 +825,7 @@ function HiveBuilderWindow.Open(ctx)
 					else
 						if brushGifted then g = g + 1 else n = n + 1 end
 					end
+					cfg.HasCustomTargets = true
 					writeTargetCounts(b.name, n, g)
 					refreshTargetColors()
 					ctx.ConfigManager.ScheduleAutoSave()
@@ -1127,6 +1130,126 @@ function HiveBuilderWindow.Open(ctx)
 
 	addRightToggle("Smart Roll (Auto-Jelly)", function() return cfg.SmartRoll ~= false end, function(v) cfg.SmartRoll = v end)
 	addRightToggle("Free Roll (Sacrifice Only)", function() return cfg.FreeRollMode == true end, function(v) cfg.FreeRollMode = v end, THEME.Accent)
+
+	-- Free Roll: Until Rarity dropdown (None / Legendary / Mythic)
+	local freeUntilOpts = { "None", "Legendary", "Mythic" }
+	local freeUntilOpen = false
+	local freeUntilWrap = Instance.new("Frame")
+	freeUntilWrap.Size = UDim2.new(1, 0, 0, 24)
+	freeUntilWrap.LayoutOrder = nextROrder()
+	freeUntilWrap.BackgroundTransparency = 1
+	freeUntilWrap.ClipsDescendants = true
+	freeUntilWrap.Parent = rightPanel
+
+	local freeUntilHdr = Instance.new("TextButton")
+	freeUntilHdr.Size = UDim2.new(1, 0, 0, 24)
+	freeUntilHdr.BackgroundColor3 = THEME.Card
+	freeUntilHdr.BorderSizePixel = 0
+	freeUntilHdr.Text = "Free Until: " .. (cfg.FreeRollUntil or "None") .. "  v"
+	freeUntilHdr.Font = Enum.Font.GothamMedium
+	freeUntilHdr.TextSize = 10
+	freeUntilHdr.TextColor3 = THEME.Text
+	freeUntilHdr.Parent = freeUntilWrap
+	corner(freeUntilHdr, 5)
+
+	local fuListH = #freeUntilOpts * 22 + 4
+	local freeUntilList = Instance.new("Frame")
+	freeUntilList.Size = UDim2.new(1, 0, 0, fuListH)
+	freeUntilList.Position = UDim2.new(0, 0, 0, 26)
+	freeUntilList.BackgroundColor3 = THEME.Input
+	freeUntilList.BorderSizePixel = 0
+	freeUntilList.Visible = false
+	freeUntilList.Parent = freeUntilWrap
+	corner(freeUntilList, 5)
+
+	local fuLayout = Instance.new("UIListLayout")
+	fuLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	fuLayout.Padding = UDim.new(0, 2)
+	fuLayout.Parent = freeUntilList
+
+	freeUntilHdr.MouseButton1Click:Connect(function()
+		freeUntilOpen = not freeUntilOpen
+		freeUntilList.Visible = freeUntilOpen
+		freeUntilHdr.Text = "Free Until: " .. (cfg.FreeRollUntil or "None") .. (freeUntilOpen and "  ^" or "  v")
+		freeUntilWrap.Size = freeUntilOpen and UDim2.new(1, 0, 0, 28 + fuListH) or UDim2.new(1, 0, 0, 24)
+	end)
+
+	for i, optName in ipairs(freeUntilOpts) do
+		local fuBtn = Instance.new("TextButton")
+		fuBtn.Size = UDim2.new(1, -4, 0, 20)
+		fuBtn.LayoutOrder = i
+		fuBtn.BackgroundColor3 = ((cfg.FreeRollUntil or "None") == optName) and THEME.Hover or THEME.Card
+		fuBtn.BorderSizePixel = 0
+		fuBtn.Text = optName
+		fuBtn.Font = Enum.Font.Gotham
+		fuBtn.TextSize = 10
+		fuBtn.TextColor3 = THEME.Text
+		fuBtn.Parent = freeUntilList
+		corner(fuBtn, 4)
+		fuBtn.MouseButton1Click:Connect(function()
+			cfg.FreeRollUntil = optName
+			freeUntilOpen = false
+			freeUntilList.Visible = false
+			freeUntilWrap.Size = UDim2.new(1, 0, 0, 24)
+			freeUntilHdr.Text = "Free Until: " .. optName .. "  v"
+			for _, ch in ipairs(freeUntilList:GetChildren()) do
+				if ch:IsA("TextButton") then
+					ch.BackgroundColor3 = (ch.Text == optName) and THEME.Hover or THEME.Card
+				end
+			end
+			ctx.ConfigManager.ScheduleAutoSave()
+		end)
+	end
+
+	-- Free Roll: Require Gifted checkbox
+	local reqGiftRow = Instance.new("TextButton")
+	reqGiftRow.Size = UDim2.new(1, 0, 0, 24)
+	reqGiftRow.LayoutOrder = nextROrder()
+	reqGiftRow.BackgroundColor3 = THEME.Card
+	reqGiftRow.BorderSizePixel = 0
+	reqGiftRow.Text = ""
+	reqGiftRow.AutoButtonColor = false
+	reqGiftRow.Parent = rightPanel
+	corner(reqGiftRow, 5)
+
+	local reqGiftBox = Instance.new("Frame")
+	reqGiftBox.Size = UDim2.fromOffset(14, 14)
+	reqGiftBox.Position = UDim2.new(0, 8, 0.5, -7)
+	reqGiftBox.BorderSizePixel = 0
+	reqGiftBox.Parent = reqGiftRow
+	corner(reqGiftBox, 3)
+
+	local reqGiftTick = Instance.new("TextLabel")
+	reqGiftTick.Size = UDim2.fromScale(1, 1)
+	reqGiftTick.BackgroundTransparency = 1
+	reqGiftTick.Font = Enum.Font.GothamBold
+	reqGiftTick.TextSize = 10
+	reqGiftTick.TextColor3 = THEME.Bg
+	reqGiftTick.Parent = reqGiftBox
+
+	local reqGiftLbl = Instance.new("TextLabel")
+	reqGiftLbl.Size = UDim2.new(1, -30, 1, 0)
+	reqGiftLbl.Position = UDim2.new(0, 28, 0, 0)
+	reqGiftLbl.BackgroundTransparency = 1
+	reqGiftLbl.Text = "Require Gifted (Free Roll)"
+	reqGiftLbl.Font = Enum.Font.GothamMedium
+	reqGiftLbl.TextSize = 10
+	reqGiftLbl.TextColor3 = THEME.Text
+	reqGiftLbl.TextXAlignment = Enum.TextXAlignment.Left
+	reqGiftLbl.Parent = reqGiftRow
+
+	local function refreshReqGift()
+		local on = (cfg.FreeRollRequireGifted == true)
+		reqGiftBox.BackgroundColor3 = on and THEME.Gifted or THEME.Input
+		reqGiftTick.Text = on and "v" or ""
+	end
+	refreshReqGift()
+	reqGiftRow.MouseButton1Click:Connect(function()
+		cfg.FreeRollRequireGifted = not (cfg.FreeRollRequireGifted == true)
+		refreshReqGift()
+		ctx.ConfigManager.ScheduleAutoSave()
+	end)
+
 	addRightToggle("Fast Roll (Until Bee)", function() return cfg.FastRoll == true end, function(v) cfg.FastRoll = v end, THEME.Accent)
 
 	-- Fast Roll Bee picker
@@ -1439,6 +1562,9 @@ function HiveBuilderWindow.Open(ctx)
 	end
 
 	ctx.AutoHiveBuilder.OnHiveChanged = function(col, row, beeType, gifted)
+		if not cfg.HasCustomTargets then
+			syncTargetsFromHive(ctx.HiveData.GetHiveSnapshot())
+		end
 		if not builderGui or not builderGui.Enabled then return end
 		local slotKey = tostring(col) .. ":" .. tostring(row)
 		local s = hexSlots[slotKey]
@@ -1523,6 +1649,7 @@ function HiveBuilderWindow.Open(ctx)
 	corner(clearTargetsBtn, 4)
 	clearTargetsBtn.MouseButton1Click:Connect(function()
 		table.clear(cfg.TargetBees)
+		cfg.HasCustomTargets = true
 		ctx.ConfigManager.ScheduleAutoSave()
 		refreshTargetColors()
 	end)
@@ -1547,11 +1674,28 @@ function HiveBuilderWindow.Open(ctx)
 		end
 		task.delay(0.25, function()
 			if builderGui and builderGui.Enabled and not ctx.AutoHiveBuilder.Running then
+				if not cfg.HasCustomTargets then
+					syncTargetsFromHive(ctx.HiveData.GetHiveSnapshot())
+				end
 				renderHiveGrid()
 				updateBeeCounters()
 			end
 		end)
 	end))
+
+	local function syncWithServerAsync()
+		task.spawn(function()
+			ctx.State.RefreshStats()
+			if builderGui and builderGui.Enabled and not ctx.AutoHiveBuilder.Running then
+				snap = ctx.HiveData.GetHiveSnapshot()
+				if (not cfg.HasCustomTargets or next(cfg.TargetBees) == nil) and #snap.bees > 0 then
+					syncTargetsFromHive(snap)
+				end
+				renderHiveGrid()
+				updateBeeCounters()
+			end
+		end)
+	end
 
 	local function syncWithServerAsync()
 		task.spawn(function()
