@@ -207,29 +207,28 @@ local function computeJellySettings(remNormal, remGifted, cfg)
 	if cfg.FreeRollMode then
 		local untilMode = cfg.FreeRollUntil or "None"
 		local reqGifted = (cfg.FreeRollRequireGifted == true)
+		local protectGifted = (cfg.KeepFirstGifted == true) or (next(cfg.KeepGiftedDupes or {}) ~= nil)
 
-		if untilMode == "Mythic" then
-			base.RollToMythic = true
-			return base, true, nil
-		elseif untilMode == "Legendary" then
-			base.RollToLegendary = true
-			return base, true, nil
-		elseif reqGifted then
-			base.RollToGifted = true
-			return base, true, nil
-		elseif minProtRank <= 3 then
+		-- Do not let server Auto-Jelly skip protected Common/Rare/Epic bees
+		if minProtRank <= 3 then
 			return base, false, nil
-		elseif minProtRank == 4 then
-			base.RollToLegendary = true
-			return base, true, nil
-		elseif minProtRank == 5 then
-			base.RollToMythic = true
-			return base, true, nil
-		elseif cfg.KeepFirstGifted then
-			base.RollToGifted = true
-			return base, true, nil
 		end
-		return base, false, nil
+
+		local untilRank = (untilMode == "Mythic" and 5) or (untilMode == "Legendary" and 4) or 6
+		local effRank = math.min(untilRank, minProtRank)
+
+		if effRank == 4 then
+			base.RollToLegendary = true
+		elseif effRank == 5 then
+			base.RollToMythic = true
+		end
+
+		if protectGifted or (reqGifted and untilMode == "None") then
+			base.RollToGifted = true
+		end
+
+		local isAuto = base.RollToLegendary or base.RollToMythic or base.RollToGifted
+		return base, isAuto, nil
 	end
 
 	local hasNormalNeed, minNormalRank = false, 6
@@ -516,6 +515,7 @@ function AutoHiveBuilder.Start()
 		local cfg = Config.AutoHiveBuilder
 		local activeFreeCell = nil
 		local rolledAnyFree = false
+		local serverAutoCount = 0
 
 		while AutoHiveBuilder.Running do
 			local snap = HiveData.GetHiveSnapshot(liveStats)
@@ -615,9 +615,13 @@ function AutoHiveBuilder.Start()
 					if AutoHiveBuilder.OnSacrificeChanged then pcall(AutoHiveBuilder.OnSacrificeChanged) end
 				end
 
-				-- Server Auto-Jelly may consume multiple RJ in one invoke; keep counter accurate when finished
+				-- Sync RJ balance periodically during server Auto-Jelly without blocking every roll
 				if isServerAuto then
-					liveStats = State.RefreshStats()
+					serverAutoCount = serverAutoCount + 1
+					if serverAutoCount >= 15 then
+						serverAutoCount = 0
+						liveStats = State.RefreshStats()
+					end
 				end
 
 				local wantGifted = newGifted and (remGifted[newBee] or 0) > 0
@@ -634,12 +638,13 @@ function AutoHiveBuilder.Start()
 					local freeDone = false
 
 					if cfg.FastRoll and fastTarget then
-						freeDone = (reqGifted and (newBee == fastTarget and newGifted))
-							or (not reqGifted and (fastHit or protectedHit))
+						local fastOk = reqGifted and (newBee == fastTarget and newGifted) or (not reqGifted and fastHit)
+						freeDone = fastOk or protectedHit
 					elseif untilMode ~= "None" or reqGifted then
 						local rk = RARITY_RANK[HiveData.GetRarity(newBee)] or 1
 						local minRk = (untilMode == "Mythic" and 5) or (untilMode == "Legendary" and 4) or 1
-						freeDone = (rk >= minRk) and (not reqGifted or newGifted)
+						local goalOk = (rk >= minRk) and (not reqGifted or newGifted)
+						freeDone = goalOk or protectedHit
 					else
 						freeDone = protectedHit
 					end
