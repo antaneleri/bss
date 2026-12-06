@@ -589,25 +589,36 @@ function HiveBuilderWindow.Open(ctx)
 				end)
 
 				local vis = ctx.HiveData.GetBeeFaceVisual(b.name)
+				local faceBg = Instance.new("Frame")
+				faceBg.Size = UDim2.fromOffset(36, 36)
+				faceBg.Position = UDim2.new(0.5, -18, 0, 3)
+				faceBg.BackgroundColor3 = vis.bgColor
+				faceBg.BorderSizePixel = 0
+				faceBg.ZIndex = 1
+				faceBg.Parent = selectBtn
+				corner(faceBg, 6)
+
 				local icon = Instance.new("ImageLabel")
-				icon.Size = UDim2.fromOffset(36, 36)
-				icon.Position = UDim2.new(0.5, -18, 0, 3)
+				icon.Size = UDim2.fromScale(0.84, 0.84)
+				icon.Position = UDim2.fromScale(0.5, 0.5)
+				icon.AnchorPoint = Vector2.new(0.5, 0.5)
 				icon.ScaleType = Enum.ScaleType.Fit
 				icon.BackgroundTransparency = 1
 				icon.Image = vis.image
 				icon.ImageColor3 = vis.imageColor
-				icon.Parent = selectBtn
-				corner(icon, 4)
+				icon.ZIndex = 2
+				icon.Parent = faceBg
 
 				local ownedTag = Instance.new("TextLabel")
-				ownedTag.Size = UDim2.fromOffset(22, 12)
-				ownedTag.Position = UDim2.new(1, -24, 0, 2)
+				ownedTag.Size = UDim2.fromOffset(18, 12)
+				ownedTag.Position = UDim2.new(1, -20, 0, 2)
 				ownedTag.BackgroundTransparency = 1
 				ownedTag.Text = tostring(ownedCounts[b.name] or 0)
 				ownedTag.Font = Enum.Font.GothamBold
 				ownedTag.TextSize = 9
 				ownedTag.TextColor3 = THEME.Muted
 				ownedTag.TextXAlignment = Enum.TextXAlignment.Right
+				ownedTag.ZIndex = 3
 				ownedTag.Parent = selectBtn
 
 				local nameLbl = Instance.new("TextLabel")
@@ -718,12 +729,12 @@ function HiveBuilderWindow.Open(ctx)
 				local staggerY = (col % 2 == 0) and (-dy * 0.5) or 0
 				local cy = bottomY - (row - 1) * dy + staggerY
 
-				local fillCol = displayGifted and THEME.GiftedBg or THEME.HexFill
+				local vis = displayBee and ctx.HiveData.GetBeeFaceVisual(displayBee) or nil
+				local fillCol = vis and vis.bgColor or (displayGifted and THEME.GiftedBg or THEME.HexFill)
 				local edgeCol = displayGifted and THEME.Gifted or THEME.HexEdge
 				local hex, hitbox, setHexColors = createHexCell(hiveBoard, cx, cy, hexH, fillCol, edgeCol)
 
-				if displayBee then
-					local vis = ctx.HiveData.GetBeeFaceVisual(displayBee)
+				if displayBee and vis then
 					local img = Instance.new("ImageLabel")
 					img.Size = UDim2.fromOffset(22, 22)
 					img.Position = UDim2.fromScale(0.6, 0.5)
@@ -734,9 +745,9 @@ function HiveBuilderWindow.Open(ctx)
 					img.ImageColor3 = vis.imageColor
 					img.ZIndex = 3
 					img.Parent = hex
-					corner(img, 4)
 
 					if displayLvl then
+						local lum = 0.299 * fillCol.R + 0.587 * fillCol.G + 0.114 * fillCol.B
 						local lvlLbl = Instance.new("TextLabel")
 						lvlLbl.Size = UDim2.fromOffset(14, 12)
 						lvlLbl.Position = UDim2.fromScale(0.16, 0.5)
@@ -745,7 +756,7 @@ function HiveBuilderWindow.Open(ctx)
 						lvlLbl.Text = tostring(displayLvl)
 						lvlLbl.Font = Enum.Font.GothamBold
 						lvlLbl.TextSize = 8
-						lvlLbl.TextColor3 = THEME.Text
+						lvlLbl.TextColor3 = (lum > 0.58) and THEME.Bg or THEME.Text
 						lvlLbl.TextXAlignment = Enum.TextXAlignment.Left
 						lvlLbl.ZIndex = 4
 						lvlLbl.Parent = hex
