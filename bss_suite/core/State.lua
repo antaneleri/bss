@@ -9,16 +9,60 @@ local State = {
 	Instances = {},
 }
 
+local latestStats = nil
+local cellPatches = {}
+local popupTrackerStarted = false
+
+local function cleanBee(name)
+	return tostring(name or ""):gsub("^%s*(.-)%s*$", "%1"):gsub("%s+Bee$", "")
+end
+
+local function ensurePopupTracker()
+	if popupTrackerStarted then return end
+	popupTrackerStarted = true
+	local events = ReplicatedStorage:FindFirstChild("Events")
+	local beePopup = events and events:FindFirstChild("BeePopup")
+	if beePopup then
+		State.TrackConnection(beePopup.OnClientEvent:Connect(function(newBee, newGifted, _, _, success, cCol, cRow)
+			if success ~= false and newBee and cCol and cRow then
+				local col, row = tonumber(cCol), tonumber(cRow)
+				if col and row then
+					State.PatchCell(col, row, cleanBee(newBee), newGifted == true)
+				end
+			end
+		end))
+	end
+end
+
+function State.PatchCell(col, row, beeType, gifted)
+	if not col or not row or not beeType or beeType == "" then return end
+	cellPatches[tostring(col) .. ":" .. tostring(row)] = {
+		beeType = cleanBee(beeType),
+		gifted = (gifted == true),
+	}
+end
+
+function State.GetCellPatches()
+	return cellPatches
+end
+
 function State.GetStats()
-	return StatCache:Get()
+	ensurePopupTracker()
+	return latestStats or StatCache:Get()
 end
 
 function State.RefreshStats()
+	ensurePopupTracker()
 	local retrieve = ReplicatedStorage.Events:FindFirstChild("RetrievePlayerStats")
 	if retrieve then
-		pcall(retrieve.InvokeServer, retrieve)
+		local ok, res = pcall(retrieve.InvokeServer, retrieve)
+		if ok and type(res) == "table" and res.Honeycomb then
+			latestStats = res
+			table.clear(cellPatches)
+			return res
+		end
 	end
-	return StatCache:Get()
+	return latestStats or StatCache:Get()
 end
 
 function State.TrackConnection(conn)
@@ -60,6 +104,9 @@ function State.ClickButton(btn)
 end
 
 function State.Cleanup()
+	popupTrackerStarted = false
+	latestStats = nil
+	table.clear(cellPatches)
 	for _, conn in ipairs(State.Connections) do
 		pcall(function() conn:Disconnect() end)
 	end
