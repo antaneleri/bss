@@ -221,7 +221,7 @@ local function scanBeeVisuals()
 					beeVisuals[matchedName] = {
 						image = icon.Image,
 						imageColor = icon.ImageColor3,
-						bgColor = btn.BackgroundColor3,
+						bgColor = icon.BackgroundColor3,
 					}
 				end
 			end
@@ -229,24 +229,47 @@ local function scanBeeVisuals()
 	end
 end
 
-function HiveData.GetBeeFaceVisual(beeType)
+local function toColor3(val)
+	if typeof(val) == "Color3" then
+		return val
+	elseif typeof(val) == "BrickColor" then
+		return val.Color
+	end
+	return nil
+end
+
+function HiveData.GetBeeFaceVisual(beeType, gifted)
 	local key = tostring(beeType):gsub("^%s*(.-)%s*$", "%1"):gsub("%s+Bee$", "")
 	if not beeVisuals[key] and (os.clock() - lastVisualScan) > 1.0 then
 		scanBeeVisuals()
 	end
 
-	if beeVisuals[key] then
-		return beeVisuals[key]
+	local def = beeDefs[key] or beeDefs[key .. " Bee"]
+	local uiVis = beeVisuals[key]
+
+	local rawBg, rawFace, rawImg
+	if def then
+		if gifted then
+			rawBg = def.GiftedBodyColor or def.BodyColor or def.Color
+			rawFace = def.GiftedFaceColor or def.FaceColor
+			rawImg = (def.GiftedFaceOutline and def.GiftedFaceOutline ~= "" and def.GiftedFaceOutline) or def.FaceOutline
+		else
+			rawBg = def.BodyColor or def.Color
+			rawFace = def.FaceColor
+			rawImg = def.FaceOutline
+		end
 	end
 
-	local def = beeDefs[key] or beeDefs[key .. " Bee"]
-	local fallbackBg = (def and (def.BodyColor or def.Color)) or Color3.fromRGB(36, 40, 50)
-	local fallbackFace = (def and def.FaceColor) or Color3.new(1, 1, 1)
+	local bgCol = toColor3(rawBg) or (uiVis and uiVis.bgColor) or Color3.fromRGB(36, 40, 50)
+	local faceCol = toColor3(rawFace) or (uiVis and uiVis.imageColor) or Color3.new(1, 1, 1)
+	local img = (rawImg and tostring(rawImg) ~= "" and tostring(rawImg))
+		or (uiVis and uiVis.image)
+		or HiveData.GetBeeFaceIcon(key, gifted)
 
 	return {
-		image = HiveData.GetBeeFaceIcon(key, false),
-		imageColor = typeof(fallbackFace) == "Color3" and fallbackFace or Color3.new(1, 1, 1),
-		bgColor = typeof(fallbackBg) == "Color3" and fallbackBg or Color3.fromRGB(36, 40, 50),
+		image = img,
+		imageColor = faceCol,
+		bgColor = bgCol,
 	}
 end
 
