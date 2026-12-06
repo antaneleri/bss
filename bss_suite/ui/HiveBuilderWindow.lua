@@ -1,3 +1,4 @@
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 local CoreGui = game:GetService("CoreGui")
 
@@ -53,7 +54,7 @@ local function formatMutas(m)
 	return table.concat(p, ", ")
 end
 
--- Clean flat-top hexagon (no corner overhang)
+-- Clean flat-top regular hexagon (UICorner(2) eliminates subpixel corner spikes)
 local function createHexCell(parent, cx, cy, hexH, fillColor, edgeColor)
 	local outerW = math.ceil(hexH * 1.1547)
 	local container = Instance.new("Frame")
@@ -78,6 +79,7 @@ local function createHexCell(parent, cx, cy, hexH, fillColor, edgeColor)
 		o.BorderSizePixel = 0
 		o.ZIndex = 1
 		o.Parent = container
+		corner(o, 2)
 		table.insert(outerRects, o)
 
 		local inn = Instance.new("Frame")
@@ -89,6 +91,7 @@ local function createHexCell(parent, cx, cy, hexH, fillColor, edgeColor)
 		inn.BorderSizePixel = 0
 		inn.ZIndex = 2
 		inn.Parent = container
+		corner(inn, 2)
 		table.insert(innerRects, inn)
 	end
 
@@ -114,10 +117,16 @@ function HiveBuilderWindow.Open(ctx)
 	end
 
 	local cfg = ctx.Config.AutoHiveBuilder
+	cfg.TargetBees = cfg.TargetBees or {}
+	cfg.PlannedMilestones = cfg.PlannedMilestones or {}
+	cfg.KeepGiftedDupes = cfg.KeepGiftedDupes or {}
+	cfg.NeverSkipBees = cfg.NeverSkipBees or {}
+	cfg.NeverSkipRarities = cfg.NeverSkipRarities or {}
+	cfg.SacrificePriority = cfg.SacrificePriority or {}
+
 	local allBees = ctx.HiveData.GetAllBees()
 	local snap = ctx.HiveData.GetHiveSnapshot()
 
-	local activeCenterTab = "Current"
 	local brushBee = allBees[1] and allBees[1].name or "Basic"
 	local brushGifted = false
 	local searchFilter = ""
@@ -129,7 +138,6 @@ function HiveBuilderWindow.Open(ctx)
 	gui.Parent = (typeof(gethui) == "function" and gethui()) or CoreGui
 	builderGui = gui
 
-	-- Sleek 780x500 desktop window
 	local main = Instance.new("Frame")
 	main.Size = UDim2.fromOffset(780, 500)
 	main.Position = UDim2.new(0.5, -390, 0.5, -250)
@@ -207,7 +215,7 @@ function HiveBuilderWindow.Open(ctx)
 	rPad.Parent = rightPanel
 
 	-- ========================
-	-- CENTER PANEL (Honeycomb)
+	-- CENTER PANEL (Current Hive & Planned Milestones)
 	-- ========================
 	local topBar = Instance.new("Frame")
 	topBar.Size = UDim2.new(1, -12, 0, 24)
@@ -261,7 +269,7 @@ function HiveBuilderWindow.Open(ctx)
 	corner(hoverInfoLbl, 4)
 
 	local hiveBoard = Instance.new("Frame")
-	hiveBoard.Size = UDim2.fromOffset(220, 368)
+	hiveBoard.Size = UDim2.fromOffset(220, 386)
 	hiveBoard.Position = UDim2.new(0.5, -110, 0, 60)
 	hiveBoard.BackgroundColor3 = THEME.HiveBg
 	hiveBoard.BorderSizePixel = 0
@@ -269,7 +277,7 @@ function HiveBuilderWindow.Open(ctx)
 	corner(hiveBoard, 8)
 
 	local plannedPanel = Instance.new("ScrollingFrame")
-	plannedPanel.Size = UDim2.fromOffset(244, 396)
+	plannedPanel.Size = UDim2.fromOffset(244, 386)
 	plannedPanel.Position = UDim2.new(0.5, -122, 0, 60)
 	plannedPanel.BackgroundColor3 = THEME.Input
 	plannedPanel.BorderSizePixel = 0
@@ -450,7 +458,7 @@ function HiveBuilderWindow.Open(ctx)
 	local refreshBeeList
 
 	-- ========================
-	-- LEFT PANEL (3-Col Bee Grid)
+	-- LEFT PANEL (3-Col Bee Faces)
 	-- ========================
 	local searchBox = Instance.new("TextBox")
 	searchBox.Size = UDim2.new(1, -12, 0, 24)
@@ -550,6 +558,7 @@ function HiveBuilderWindow.Open(ctx)
 		for _, ch in ipairs(beeScroll:GetChildren()) do
 			if ch:IsA("Frame") then ch:Destroy() end
 		end
+		snap = ctx.HiveData.GetHiveSnapshot()
 		local ownedCounts = getCurrentHiveCounts()
 		local maxCap = snap.unlockedSlots
 
@@ -580,15 +589,17 @@ function HiveBuilderWindow.Open(ctx)
 				end)
 
 				local icon = Instance.new("ImageLabel")
-				icon.Size = UDim2.fromOffset(32, 32)
-				icon.Position = UDim2.new(0.5, -16, 0, 4)
+				icon.Size = UDim2.fromOffset(30, 30)
+				icon.Position = UDim2.new(0.5, -15, 0, 5)
+				icon.ScaleType = Enum.ScaleType.Fit
 				icon.BackgroundTransparency = 1
-				icon.Image = brushGifted and b.giftedIcon or b.icon
+				icon.Image = ctx.HiveData.GetBeeFaceIcon(b.name, brushGifted)
 				icon.Parent = selectBtn
+				corner(icon, 4)
 
 				local ownedTag = Instance.new("TextLabel")
-				ownedTag.Size = UDim2.fromOffset(24, 12)
-				ownedTag.Position = UDim2.new(1, -26, 0, 2)
+				ownedTag.Size = UDim2.fromOffset(22, 12)
+				ownedTag.Position = UDim2.new(1, -24, 0, 2)
 				ownedTag.BackgroundTransparency = 1
 				ownedTag.Text = tostring(ownedCounts[b.name] or 0)
 				ownedTag.Font = Enum.Font.GothamBold
@@ -608,7 +619,6 @@ function HiveBuilderWindow.Open(ctx)
 				nameLbl.TextColor3 = THEME.Text
 				nameLbl.Parent = selectBtn
 
-				-- Compact - [N] + bar
 				local minusBtn = Instance.new("TextButton")
 				minusBtn.Size = UDim2.fromOffset(20, 18)
 				minusBtn.Position = UDim2.new(0, 4, 1, -21)
@@ -688,7 +698,7 @@ function HiveBuilderWindow.Open(ctx)
 		local dx = 33
 		local dy = 36
 		local startX = 44
-		local bottomY = 344
+		local bottomY = 360
 
 		for row = 1, 10 do
 			for col = 1, 5 do
@@ -767,7 +777,6 @@ function HiveBuilderWindow.Open(ctx)
 	end
 
 	curTabBtn.MouseButton1Click:Connect(function()
-		activeCenterTab = "Current"
 		curTabBtn.BackgroundColor3, curTabBtn.TextColor3 = THEME.Card, THEME.Accent
 		planTabBtn.BackgroundColor3, planTabBtn.TextColor3 = THEME.Input, THEME.Muted
 		hiveBoard.Visible = true
@@ -776,7 +785,6 @@ function HiveBuilderWindow.Open(ctx)
 	end)
 
 	planTabBtn.MouseButton1Click:Connect(function()
-		activeCenterTab = "Planned"
 		planTabBtn.BackgroundColor3, planTabBtn.TextColor3 = THEME.Card, THEME.Accent
 		curTabBtn.BackgroundColor3, curTabBtn.TextColor3 = THEME.Input, THEME.Muted
 		hiveBoard.Visible = false
@@ -784,7 +792,7 @@ function HiveBuilderWindow.Open(ctx)
 	end)
 
 	-- ========================
-	-- RIGHT PANEL (Compact Rules)
+	-- RIGHT PANEL (Rules & Sacrifice)
 	-- ========================
 	local rOrder = 0
 	local function nextROrder() rOrder += 1 return rOrder end
@@ -1016,6 +1024,23 @@ function HiveBuilderWindow.Open(ctx)
 	stopBtn.Parent = rightPanel
 	corner(stopBtn, 5)
 	stopBtn.MouseButton1Click:Connect(function() ctx.AutoHiveBuilder.Stop() end)
+
+	-- Live sync on manual egg hatch / royal jelly roll / reopen
+	local beePopup = ReplicatedStorage.Events:WaitForChild("BeePopup")
+	ctx.State.TrackConnection(beePopup.OnClientEvent:Connect(function()
+		task.wait(0.25)
+		if builderGui and builderGui.Enabled then
+			renderHiveGrid()
+			refreshBeeList()
+		end
+	end))
+
+	ctx.State.TrackConnection(gui:GetPropertyChangedSignal("Enabled"):Connect(function()
+		if gui.Enabled then
+			renderHiveGrid()
+			refreshBeeList()
+		end
+	end))
 
 	refreshBeeList()
 	renderHiveGrid()
