@@ -588,12 +588,14 @@ function HiveBuilderWindow.Open(ctx)
 					refreshBeeList()
 				end)
 
+				local vis = ctx.HiveData.GetBeeFaceVisual(b.name)
 				local icon = Instance.new("ImageLabel")
-				icon.Size = UDim2.fromOffset(30, 30)
-				icon.Position = UDim2.new(0.5, -15, 0, 5)
+				icon.Size = UDim2.fromOffset(36, 36)
+				icon.Position = UDim2.new(0.5, -18, 0, 3)
 				icon.ScaleType = Enum.ScaleType.Fit
 				icon.BackgroundTransparency = 1
-				icon.Image = ctx.HiveData.GetBeeFaceIcon(b.name, brushGifted)
+				icon.Image = vis.image
+				icon.ImageColor3 = vis.imageColor
 				icon.Parent = selectBtn
 				corner(icon, 4)
 
@@ -721,16 +723,18 @@ function HiveBuilderWindow.Open(ctx)
 				local hex, hitbox, setHexColors = createHexCell(hiveBoard, cx, cy, hexH, fillCol, edgeCol)
 
 				if displayBee then
+					local vis = ctx.HiveData.GetBeeFaceVisual(displayBee)
 					local img = Instance.new("ImageLabel")
-					img.Size = UDim2.fromOffset(16, 16)
-					img.Position = UDim2.fromScale(0.58, 0.5)
+					img.Size = UDim2.fromOffset(22, 22)
+					img.Position = UDim2.fromScale(0.6, 0.5)
 					img.AnchorPoint = Vector2.new(0.5, 0.5)
 					img.ScaleType = Enum.ScaleType.Fit
 					img.BackgroundTransparency = 1
-					img.Image = ctx.HiveData.GetBeeFaceIcon(displayBee, displayGifted)
+					img.Image = vis.image
+					img.ImageColor3 = vis.imageColor
 					img.ZIndex = 3
 					img.Parent = hex
-					corner(img, 3)
+					corner(img, 4)
 
 					if displayLvl then
 						local lvlLbl = Instance.new("TextLabel")
