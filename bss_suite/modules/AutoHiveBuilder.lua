@@ -12,6 +12,7 @@ local AutoHiveBuilder = {
 	Running = false,
 	Status = "Idle",
 	OnStatusChanged = nil,
+	OnHiveChanged = nil,
 }
 
 local function setStatus(msg)
@@ -31,18 +32,23 @@ local function getGiftedCounts(bees)
 	return counts
 end
 
+local function cleanBeeName(name)
+	return tostring(name or ""):gsub("^%s*(.-)%s*$", "%1"):gsub("%s+Bee$", "")
+end
+
 local function isProtected(beeType, isGifted, giftedCounts)
 	local cfg = Config.AutoHiveBuilder
-	local rarity = HiveData.GetRarity(beeType)
-	if cfg.NeverSkipBees and cfg.NeverSkipBees[beeType] then return true end
+	local clean = cleanBeeName(beeType)
+	local rarity = HiveData.GetRarity(clean)
+	if cfg.NeverSkipBees and (cfg.NeverSkipBees[clean] or cfg.NeverSkipBees[beeType]) then return true end
 	if cfg.NeverSkipRarities and cfg.NeverSkipRarities[rarity] then return true end
 
 	if isGifted then
-		if cfg.KeepGiftedDupes and cfg.KeepGiftedDupes[beeType] then
+		if cfg.KeepGiftedDupes and (cfg.KeepGiftedDupes[clean] or cfg.KeepGiftedDupes[beeType]) then
 			return true
 		end
 		-- Keep 1st unique Gifted copy if KeepFirstGifted is enabled
-		if cfg.KeepFirstGifted and (giftedCounts[beeType] or 0) <= 1 then
+		if cfg.KeepFirstGifted and (giftedCounts[clean] or 0) <= 1 then
 			return true
 		end
 	end
@@ -106,14 +112,33 @@ local function buildPlan(snap)
 		end
 	end
 
-	-- Match Gifted bees first, then Normal bees (Gifted also satisfies Normal targets!)
-	local nonTargetCells = {}
-	for _, cell in ipairs(snap.bees) do
+	-- Match Gifted targets first, then use Gifted for Normal targets, then Normal
+	local matched = {}
+	for i, cell in ipairs(snap.bees) do
 		local req = remaining[cell.beeType]
-		if req and req.count > 0 and (not req.gifted or cell.gifted) then
+		if req and req.count > 0 and req.gifted and cell.gifted then
 			req.count = req.count - 1
-		else
-			table.insert(nonTargetCells, cell)
+			matched[i] = true
+		end
+	end
+	for i, cell in ipairs(snap.bees) do
+		if not matched[i] then
+			local req = remaining[cell.beeType]
+			if req and req.count > 0 and not req.gifted and cell.gifted then
+				req.count = req.count - 1
+				matched[i] = true
+			end
+		end
+	end
+	local nonTargetCells = {}
+	for i, cell in ipairs(snap.bees) do
+		if not matched[i] then
+			local req = remaining[cell.beeType]
+			if req and req.count > 0 and not req.gifted then
+				req.count = req.count - 1
+			else
+				table.insert(nonTargetCells, cell)
+			end
 		end
 	end
 
@@ -161,13 +186,42 @@ local function buildPlan(snap)
 	return remaining, nil, totalNeeded, missingEventBee
 end
 
+local function syncCellInCache(col, row, expectedBee, expectedGifted)
+	local xKey, yKey = "x" .. tostring(col), "y" .. tostring(row)
+	local deadline = os.clock() + 0.25
+
+	if expectedBee then
+		while os.clock() < deadline do
+			local st = State.GetStats()
+			local cell = st and st.Honeycomb and st.Honeycomb[xKey] and st.Honeycomb[xKey][yKey]
+			if cell then
+				local cType = cleanBeeName(cell.Type or cell.Bee)
+				local cGifted = (cell.Gifted == true)
+				if not cGifted and type(cell.Traits) == "table" then
+					for _, tr in pairs(cell.Traits) do
+						if tr == "Gifted" then cGifted = true break end
+					end
+				end
+				if cType == expectedBee and cGifted == expectedGifted then
+					return
+				end
+			end
+			task.wait(0.04)
+		end
+	end
+
+	State.RefreshStats()
+end
+
 local function useItemOnCell(col, row, itemName)
 	local gotBee, gotGifted, done = nil, false, false
 	local conn
-	conn = BeePopupEvent.OnClientEvent:Connect(function(newBee, newGifted, _, _, _, cCol, cRow)
-		if cCol == col and cRow == row then
-			gotBee = newBee
-			gotGifted = (newGifted == true)
+	conn = BeePopupEvent.OnClientEvent:Connect(function(newBee, newGifted, _, _, success, cCol, cRow)
+		if tonumber(cCol) == col and tonumber(cRow) == row then
+			if success ~= false and newBee then
+				gotBee = cleanBeeName(newBee)
+				gotGifted = (newGifted == true)
+			end
 			done = true
 		end
 	end)
@@ -177,10 +231,17 @@ local function useItemOnCell(col, row, itemName)
 	end)
 
 	local t0 = os.clock()
-	while ok and not done and (os.clock() - t0) < 2.0 do
-		task.wait(0.05)
+	while ok and not done and (os.clock() - t0) < 1.2 do
+		task.wait(0.03)
 	end
 	if conn then conn:Disconnect() end
+
+	if ok then
+		syncCellInCache(col, row, gotBee, gotGifted)
+		if AutoHiveBuilder.OnHiveChanged then
+			pcall(AutoHiveBuilder.OnHiveChanged, col, row, gotBee, gotGifted)
+		end
+	end
 	return gotBee, gotGifted
 end
 
@@ -248,9 +309,7 @@ function AutoHiveBuilder.Start()
 
 			setStatus(string.format("Rolling [x%d:y%d] (%d left)...", targetCell.col, targetCell.row, totalNeeded))
 			local newBee, newGifted = useItemOnCell(targetCell.col, targetCell.row, eggType)
-			if not newBee then
-				task.wait(0.3)
-			else
+			if newBee then
 				local req = remaining[newBee]
 				local giftedCounts = getGiftedCounts(HiveData.GetHiveSnapshot().bees)
 				if req and req.count > 0 and (not req.gifted or newGifted) then
