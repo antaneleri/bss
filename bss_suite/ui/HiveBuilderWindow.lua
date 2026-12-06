@@ -1087,6 +1087,28 @@ function HiveBuilderWindow.Open(ctx)
 		end
 	end
 
+	local isFirstSection = true
+	local function addRightSection(text)
+		local h = isFirstSection and 16 or 22
+		isFirstSection = false
+		local wrap = Instance.new("Frame")
+		wrap.Size = UDim2.new(1, 0, 0, h)
+		wrap.LayoutOrder = nextROrder()
+		wrap.BackgroundTransparency = 1
+		wrap.Parent = rightPanel
+
+		local lbl = Instance.new("TextLabel")
+		lbl.Size = UDim2.new(1, 0, 0, 14)
+		lbl.Position = UDim2.new(0, 0, 1, -14)
+		lbl.BackgroundTransparency = 1
+		lbl.Text = text
+		lbl.Font = Enum.Font.GothamBold
+		lbl.TextSize = 10
+		lbl.TextColor3 = THEME.Muted
+		lbl.TextXAlignment = Enum.TextXAlignment.Left
+		lbl.Parent = wrap
+	end
+
 	local function addRightToggle(label, getter, setter, activeColor)
 		local b = Instance.new("TextButton")
 		b.Size = UDim2.new(1, 0, 0, 24)
@@ -1111,6 +1133,7 @@ function HiveBuilderWindow.Open(ctx)
 		return b
 	end
 
+	addRightSection("General")
 	local jellyBtn = Instance.new("TextButton")
 	jellyBtn.Size = UDim2.new(1, 0, 0, 26)
 	jellyBtn.LayoutOrder = nextROrder()
@@ -1129,6 +1152,7 @@ function HiveBuilderWindow.Open(ctx)
 	end)
 
 	addRightToggle("Smart Roll (Auto-Jelly)", function() return cfg.SmartRoll ~= false end, function(v) cfg.SmartRoll = v end)
+	addRightSection("Free Roll")
 	-- Free Roll: Until Rarity dropdown (None / Legendary / Mythic)
 	local freeUntilOpts = { "None", "Legendary", "Mythic" }
 	local freeUntilOpen = false
@@ -1249,6 +1273,7 @@ function HiveBuilderWindow.Open(ctx)
 
 	addRightToggle("Free Roll (Sacrifice Only)", function() return cfg.FreeRollMode == true end, function(v) cfg.FreeRollMode = v end, THEME.Accent)
 
+	addRightSection("Fast Roll")
 	addRightToggle("Fast Roll (Until Bee)", function() return cfg.FastRoll == true end, function(v) cfg.FastRoll = v end, THEME.Accent)
 
 	-- Fast Roll Bee picker
@@ -1357,6 +1382,7 @@ function HiveBuilderWindow.Open(ctx)
 		ctx.ConfigManager.ScheduleAutoSave()
 	end)
 
+	addRightSection("Protection")
 	local kfgBtn = Instance.new("TextButton")
 	kfgBtn.Size = UDim2.new(1, 0, 0, 26)
 	kfgBtn.LayoutOrder = nextROrder()
@@ -1381,18 +1407,19 @@ function HiveBuilderWindow.Open(ctx)
 	addMultiDropdown("Never Skip Bees", beeNames, cfg.NeverSkipBees)
 	addMultiDropdown("Never Skip Rarities", { "Common", "Rare", "Epic", "Legendary", "Mythic", "Event" }, cfg.NeverSkipRarities)
 
+	addRightSection("Sacrifice Priority")
 	local sacLbl = Instance.new("TextLabel")
-	sacLbl.Size = UDim2.new(1, 0, 0, 16)
+	sacLbl.Size = UDim2.new(1, 0, 0, 14)
 	sacLbl.LayoutOrder = nextROrder()
 	sacLbl.BackgroundTransparency = 1
-	sacLbl.Font = Enum.Font.GothamBold
+	sacLbl.Font = Enum.Font.GothamMedium
 	sacLbl.TextSize = 10
-	sacLbl.TextColor3 = THEME.Muted
+	sacLbl.TextColor3 = THEME.Accent
 	sacLbl.TextXAlignment = Enum.TextXAlignment.Left
 	sacLbl.Parent = rightPanel
 
 	refreshBrushHeader = function()
-		sacLbl.Text = "Sacrifice [" .. brushBee .. (brushGifted and " (G)" or "") .. "]:"
+		sacLbl.Text = "Selected: " .. brushBee .. (brushGifted and " (Gifted)" or " (Normal)")
 	end
 	refreshBrushHeader()
 
@@ -1543,6 +1570,7 @@ function HiveBuilderWindow.Open(ctx)
 		ctx.ConfigManager.ScheduleAutoSave()
 	end)
 
+	addRightSection("Controls")
 	statusLbl = Instance.new("TextLabel")
 	statusLbl.Size = UDim2.new(1, 0, 0, 22)
 	statusLbl.LayoutOrder = nextROrder()
