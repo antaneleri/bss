@@ -48,7 +48,10 @@ end
 -- Dictionary keys that can be freely replaced instead of merged
 local REPLACE_TABLES = {
 	TargetBees = true,
-	ProtectRarities = true,
+	PlannedMilestones = true,
+	NeverSkipRarities = true,
+	NeverSkipBees = true,
+	KeepGiftedDupes = true,
 	SacrificePriority = true,
 	Weights = true,
 }
