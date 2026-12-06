@@ -1,19 +1,27 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Import = ...
 local Config = Import("core/Config.lua")
+local ConfigManager = Import("core/ConfigManager.lua")
 local State = Import("core/State.lua")
 local HiveData = Import("modules/HiveData.lua")
 local Teleport = Import("modules/Teleport.lua")
 
 local ConstructEvent = ReplicatedStorage.Events:WaitForChild("ConstructHiveCellFromEgg")
 local BeePopupEvent = ReplicatedStorage.Events:WaitForChild("BeePopup")
+local PlayerSettingsEvent = ReplicatedStorage.Events:FindFirstChild("PlayerSettingsEvent")
+
+local RARITY_RANK = { Common = 1, Rare = 2, Epic = 3, Legendary = 4, Mythic = 5, Event = 6 }
 
 local AutoHiveBuilder = {
 	Running = false,
 	Status = "Idle",
 	OnStatusChanged = nil,
 	OnHiveChanged = nil,
+	OnSacrificeChanged = nil,
 }
+
+local appliedSettings = {}
+local hasAppliedSettings = false
 
 local function setStatus(msg)
 	AutoHiveBuilder.Status = msg
@@ -22,37 +30,8 @@ local function setStatus(msg)
 	end
 end
 
-local function getGiftedCounts(bees)
-	local counts = {}
-	for _, cell in ipairs(bees) do
-		if cell.gifted then
-			counts[cell.beeType] = (counts[cell.beeType] or 0) + 1
-		end
-	end
-	return counts
-end
-
 local function cleanBeeName(name)
 	return tostring(name or ""):gsub("^%s*(.-)%s*$", "%1"):gsub("%s+Bee$", "")
-end
-
-local function isProtected(beeType, isGifted, giftedCounts)
-	local cfg = Config.AutoHiveBuilder
-	local clean = cleanBeeName(beeType)
-	local rarity = HiveData.GetRarity(clean)
-	if cfg.NeverSkipBees and (cfg.NeverSkipBees[clean] or cfg.NeverSkipBees[beeType]) then return true end
-	if cfg.NeverSkipRarities and cfg.NeverSkipRarities[rarity] then return true end
-
-	if isGifted then
-		if cfg.KeepGiftedDupes and (cfg.KeepGiftedDupes[clean] or cfg.KeepGiftedDupes[beeType]) then
-			return true
-		end
-		-- Keep 1st unique Gifted copy if KeepFirstGifted is enabled
-		if cfg.KeepFirstGifted and (giftedCounts[clean] or 0) <= 1 then
-			return true
-		end
-	end
-	return false
 end
 
 local function readTargetCounts(entry)
@@ -74,6 +53,228 @@ local function writeTargetEntry(tbl, beeName, nCount, gCount)
 	else
 		tbl[beeName] = { normal = nCount, gifted = gCount }
 	end
+end
+
+local function applyJellySettings(desired)
+	if not PlayerSettingsEvent then return false end
+	local changed = false
+	for k, v in pairs(desired) do
+		if not hasAppliedSettings or appliedSettings[k] ~= v then
+			pcall(PlayerSettingsEvent.FireServer, PlayerSettingsEvent, k, v)
+			appliedSettings[k] = v
+			changed = true
+		end
+	end
+	hasAppliedSettings = true
+	if changed then
+		task.wait(0.15)
+	end
+	return changed
+end
+
+local function resetJellySettings()
+	if not PlayerSettingsEvent or not hasAppliedSettings then return end
+	local cleanState = {
+		RollToLegendary = false,
+		RollToMythic = false,
+		RollToGifted = false,
+		RollToMutation = false,
+		RollToBeeType = "",
+		RollToBeeTypeIgnoreHigher = false,
+	}
+	for k, v in pairs(cleanState) do
+		if appliedSettings[k] ~= v then
+			pcall(PlayerSettingsEvent.FireServer, PlayerSettingsEvent, k, v)
+			appliedSettings[k] = v
+		end
+	end
+end
+
+local function getGiftedCounts(bees)
+	local counts = {}
+	for _, cell in ipairs(bees) do
+		if cell.gifted then
+			counts[cell.beeType] = (counts[cell.beeType] or 0) + 1
+		end
+	end
+	return counts
+end
+
+local function isProtected(beeType, isGifted, giftedCounts)
+	local cfg = Config.AutoHiveBuilder
+	local clean = cleanBeeName(beeType)
+	local rarity = HiveData.GetRarity(clean)
+	if cfg.NeverSkipBees and (cfg.NeverSkipBees[clean] or cfg.NeverSkipBees[beeType]) then return true end
+	if cfg.NeverSkipRarities and cfg.NeverSkipRarities[rarity] then return true end
+
+	if isGifted then
+		if cfg.KeepGiftedDupes and (cfg.KeepGiftedDupes[clean] or cfg.KeepGiftedDupes[beeType]) then
+			return true
+		end
+		if cfg.KeepFirstGifted and (giftedCounts[clean] or 0) <= 1 then
+			return true
+		end
+	end
+	return false
+end
+
+local function getMinProtectedRarityRank(cfg)
+	local minRank = 6
+	for rName, active in pairs(cfg.NeverSkipRarities or {}) do
+		if active and rName ~= "Event" then
+			local rk = RARITY_RANK[rName]
+			if rk and rk < minRank then minRank = rk end
+		end
+	end
+	for beeName, active in pairs(cfg.NeverSkipBees or {}) do
+		if active then
+			local rName = HiveData.GetRarity(beeName)
+			if rName ~= "Event" then
+				local rk = RARITY_RANK[rName]
+				if rk and rk < minRank then minRank = rk end
+			end
+		end
+	end
+	return minRank
+end
+
+local function getFastRollStopRarity(beeName, configuredStop)
+	if configuredStop == "Epic" or configuredStop == "Legendary" or configuredStop == "Mythic" then
+		return configuredStop
+	end
+	local rk = RARITY_RANK[HiveData.GetRarity(beeName)] or 1
+	if rk <= 2 then
+		return "Epic"
+	elseif rk == 3 then
+		return "Legendary"
+	end
+	return "Mythic"
+end
+
+local function computeJellySettings(remNormal, remGifted, cfg)
+	local base = {
+		RollToLegendary = false,
+		RollToMythic = false,
+		RollToGifted = false,
+		RollToMutation = false,
+		RollToBeeType = "",
+		RollToBeeTypeIgnoreHigher = false,
+	}
+
+	if (cfg.EggType or "RoyalJelly") ~= "RoyalJelly" then
+		return base, false, nil
+	end
+
+	-- 1. Fast Roll (Auto-Jelly Until Bee Type)
+	if cfg.FastRoll then
+		local fastBee = nil
+		if cfg.FastRollBee and cfg.FastRollBee ~= "" and cfg.FastRollBee ~= "Auto" then
+			fastBee = cleanBeeName(cfg.FastRollBee)
+		else
+			for beeName, nNeed in pairs(remNormal) do
+				if nNeed > 0 and HiveData.GetRarity(beeName) ~= "Event" then
+					fastBee = beeName
+					break
+				end
+			end
+			if not fastBee then
+				for beeName, gNeed in pairs(remGifted) do
+					if gNeed > 0 and HiveData.GetRarity(beeName) ~= "Event" then
+						fastBee = beeName
+						break
+					end
+				end
+			end
+		end
+
+		if not fastBee or HiveData.GetRarity(fastBee) == "Event" then
+			return nil, false, "Pick a valid bee for Fast Roll"
+		end
+
+		base.RollToBeeType = fastBee
+		base.RollToBeeTypeIgnoreHigher = (cfg.FastRollStopHigher == false)
+		base.RollToBeeTypeStopRarity = getFastRollStopRarity(fastBee, cfg.FastRollStopRarity)
+		return base, true, nil
+	end
+
+	-- 2. Smart Roll
+	if not cfg.SmartRoll then
+		return base, false, nil
+	end
+
+	local minProtRank = getMinProtectedRarityRank(cfg)
+
+	if cfg.FreeRollMode then
+		if minProtRank <= 3 then
+			return base, false, nil
+		elseif minProtRank == 4 then
+			base.RollToLegendary = true
+			return base, true, nil
+		elseif minProtRank == 5 then
+			base.RollToMythic = true
+			return base, true, nil
+		elseif cfg.KeepFirstGifted then
+			base.RollToGifted = true
+			return base, true, nil
+		end
+		return base, false, nil
+	end
+
+	local hasNormalNeed, minNormalRank = false, 6
+	local hasGiftedNeed, minGiftedRank = false, 6
+
+	for beeName, nNeed in pairs(remNormal) do
+		if nNeed > 0 then
+			local rName = HiveData.GetRarity(beeName)
+			if rName ~= "Event" then
+				hasNormalNeed = true
+				local rk = RARITY_RANK[rName] or 1
+				if rk < minNormalRank then minNormalRank = rk end
+			end
+		end
+	end
+	for beeName, gNeed in pairs(remGifted) do
+		if gNeed > 0 then
+			local rName = HiveData.GetRarity(beeName)
+			if rName ~= "Event" then
+				hasGiftedNeed = true
+				local rk = RARITY_RANK[rName] or 1
+				if rk < minGiftedRank then minGiftedRank = rk end
+			end
+		end
+	end
+
+	if hasNormalNeed then
+		local eff = math.min(minNormalRank, minProtRank)
+		if eff <= 3 then
+			return base, false, nil
+		elseif eff == 4 then
+			base.RollToLegendary = true
+			return base, true, nil
+		else
+			base.RollToMythic = true
+			return base, true, nil
+		end
+	elseif hasGiftedNeed then
+		if minGiftedRank >= 5 and minProtRank >= 5 then
+			base.RollToMythic = true
+			return base, true, nil
+		elseif minProtRank <= 3 then
+			return base, false, nil
+		elseif minProtRank == 4 then
+			base.RollToLegendary = true
+			base.RollToGifted = (minGiftedRank < 4)
+			return base, true, nil
+		else
+			base.RollToGifted = true
+			if minProtRank == 5 then
+				base.RollToMythic = true
+			end
+			return base, true, nil
+		end
+	end
+
+	return base, false, nil
 end
 
 local function applyMilestonesIfReady(snap)
@@ -128,72 +329,82 @@ local function buildPlan(snap)
 	local remNormal, remGifted = {}, {}
 	local totalConfigured = 0
 
-	for beeName, entry in pairs(cfg.TargetBees or {}) do
-		local nCnt, gCnt = readTargetCounts(entry)
-		if nCnt > 0 then remNormal[beeName] = nCnt end
-		if gCnt > 0 then remGifted[beeName] = gCnt end
-		totalConfigured = totalConfigured + nCnt + gCnt
-	end
-
-	-- 1. Match Gifted targets with Gifted bees
-	local matched = {}
-	for i, cell in ipairs(snap.bees) do
-		local gNeed = remGifted[cell.beeType] or 0
-		if gNeed > 0 and cell.gifted then
-			remGifted[cell.beeType] = gNeed - 1
-			matched[i] = true
+	if not cfg.FreeRollMode then
+		for beeName, entry in pairs(cfg.TargetBees or {}) do
+			local nCnt, gCnt = readTargetCounts(entry)
+			if nCnt > 0 then remNormal[beeName] = nCnt end
+			if gCnt > 0 then remGifted[beeName] = gCnt end
+			totalConfigured = totalConfigured + nCnt + gCnt
 		end
 	end
-	-- 2. Use remaining Gifted bees to satisfy Normal targets (Gifted >= Normal)
-	for i, cell in ipairs(snap.bees) do
-		if not matched[i] and cell.gifted then
-			local nNeed = remNormal[cell.beeType] or 0
-			if nNeed > 0 then
-				remNormal[cell.beeType] = nNeed - 1
+
+	local nonTargetCells = {}
+	local totalNeeded = 0
+	local missingEventBee = nil
+
+	if cfg.FreeRollMode then
+		for _, cell in ipairs(snap.bees) do
+			table.insert(nonTargetCells, cell)
+		end
+		totalNeeded = 1
+	else
+		-- 1. Match Gifted targets with Gifted bees
+		local matched = {}
+		for i, cell in ipairs(snap.bees) do
+			local gNeed = remGifted[cell.beeType] or 0
+			if gNeed > 0 and cell.gifted then
+				remGifted[cell.beeType] = gNeed - 1
 				matched[i] = true
 			end
 		end
-	end
-	-- 3. Match Normal bees with Normal targets
-	local nonTargetCells = {}
-	for i, cell in ipairs(snap.bees) do
-		if not matched[i] then
-			local nNeed = remNormal[cell.beeType] or 0
+		-- 2. Use remaining Gifted bees to satisfy Normal targets (Gifted >= Normal)
+		for i, cell in ipairs(snap.bees) do
+			if not matched[i] and cell.gifted then
+				local nNeed = remNormal[cell.beeType] or 0
+				if nNeed > 0 then
+					remNormal[cell.beeType] = nNeed - 1
+					matched[i] = true
+				end
+			end
+		end
+		-- 3. Match Normal bees with Normal targets
+		for i, cell in ipairs(snap.bees) do
+			if not matched[i] then
+				local nNeed = remNormal[cell.beeType] or 0
+				if nNeed > 0 then
+					remNormal[cell.beeType] = nNeed - 1
+				else
+					table.insert(nonTargetCells, cell)
+				end
+			end
+		end
+
+		for beeName, nNeed in pairs(remNormal) do
 			if nNeed > 0 then
-				remNormal[cell.beeType] = nNeed - 1
-			else
-				table.insert(nonTargetCells, cell)
+				totalNeeded = totalNeeded + nNeed
+				if HiveData.GetRarity(beeName) == "Event" and not missingEventBee then
+					missingEventBee = beeName
+				end
 			end
 		end
-	end
+		for beeName, gNeed in pairs(remGifted) do
+			if gNeed > 0 then
+				totalNeeded = totalNeeded + gNeed
+				if HiveData.GetRarity(beeName) == "Event" and not missingEventBee then
+					missingEventBee = beeName
+				end
+			end
+		end
 
-	local missingEventBee = nil
-	local totalNeeded = 0
-	for beeName, nNeed in pairs(remNormal) do
-		if nNeed > 0 then
-			totalNeeded = totalNeeded + nNeed
-			if HiveData.GetRarity(beeName) == "Event" and not missingEventBee then
-				missingEventBee = beeName
-			end
+		if totalNeeded == 0 then
+			return remNormal, remGifted, nil, 0, nil, totalConfigured, nil
 		end
-	end
-	for beeName, gNeed in pairs(remGifted) do
-		if gNeed > 0 then
-			totalNeeded = totalNeeded + gNeed
-			if HiveData.GetRarity(beeName) == "Event" and not missingEventBee then
-				missingEventBee = beeName
-			end
-		end
-	end
-
-	if totalNeeded == 0 then
-		return remNormal, remGifted, nil, 0, nil, totalConfigured
 	end
 
 	-- Empty unlocked slot takes priority
 	local emptySlot = findEmptySlot(snap)
 	if emptySlot then
-		return remNormal, remGifted, emptySlot, totalNeeded, missingEventBee, totalConfigured
+		return remNormal, remGifted, emptySlot, totalNeeded, missingEventBee, totalConfigured, nil
 	end
 
 	local giftedCounts = getGiftedCounts(snap.bees)
@@ -201,22 +412,22 @@ local function buildPlan(snap)
 	-- 1. Unprotected filler cells
 	for _, cell in ipairs(nonTargetCells) do
 		if not isProtected(cell.beeType, cell.gifted, giftedCounts) then
-			return remNormal, remGifted, cell, totalNeeded, missingEventBee, totalConfigured
+			return remNormal, remGifted, cell, totalNeeded, missingEventBee, totalConfigured, nil
 		end
 	end
 
-	-- 2. SacrificePriority (strictly checks both beeType AND gifted status)
-	for _, sac in ipairs(cfg.SacrificePriority or {}) do
-		local sBee = type(sac) == "table" and sac.bee or tostring(sac)
+	-- 2. SacrificePriority (strictly checks both beeType AND gifted status; consumes 1 entry per sacrifice)
+	for sacIdx, sac in ipairs(cfg.SacrificePriority or {}) do
+		local sBee = cleanBeeName(type(sac) == "table" and sac.bee or tostring(sac))
 		local sGifted = type(sac) == "table" and (sac.gifted == true) or false
 		for _, cell in ipairs(snap.bees) do
 			if cell.beeType == sBee and cell.gifted == sGifted then
-				return remNormal, remGifted, cell, totalNeeded, missingEventBee, totalConfigured
+				return remNormal, remGifted, cell, totalNeeded, missingEventBee, totalConfigured, sacIdx
 			end
 		end
 	end
 
-	return remNormal, remGifted, nil, totalNeeded, missingEventBee, totalConfigured
+	return remNormal, remGifted, nil, totalNeeded, missingEventBee, totalConfigured, nil
 end
 
 local function useItemOnCell(col, row, itemName, liveStats)
@@ -237,7 +448,7 @@ local function useItemOnCell(col, row, itemName, liveStats)
 	end)
 
 	local t0 = os.clock()
-	while ok and not done and (os.clock() - t0) < 1.2 do
+	while ok and not done and (os.clock() - t0) < 1.0 do
 		task.wait(0.03)
 	end
 	if conn then conn:Disconnect() end
@@ -277,10 +488,12 @@ function AutoHiveBuilder.Start()
 
 		while AutoHiveBuilder.Running do
 			local snap = HiveData.GetHiveSnapshot(liveStats)
-			applyMilestonesIfReady(snap)
+			if not cfg.FreeRollMode then
+				applyMilestonesIfReady(snap)
+			end
 
-			local remNormal, remGifted, targetCell, totalNeeded, missingEventBee, totalConfigured = buildPlan(snap)
-			if totalConfigured > snap.unlockedSlots then
+			local remNormal, remGifted, targetCell, totalNeeded, missingEventBee, totalConfigured, sacIdx = buildPlan(snap)
+			if not cfg.FreeRollMode and totalConfigured > snap.unlockedSlots then
 				setStatus(string.format("Too many targets (%d/%d)!", totalConfigured, snap.unlockedSlots))
 				break
 			end
@@ -300,6 +513,11 @@ function AutoHiveBuilder.Start()
 				if hasEgg then
 					setStatus("Hatching " .. eventEgg .. "...")
 					useItemOnCell(targetCell.col, targetCell.row, eventEgg, liveStats)
+					if sacIdx then
+						table.remove(cfg.SacrificePriority, sacIdx)
+						ConfigManager.ScheduleAutoSave()
+						if AutoHiveBuilder.OnSacrificeChanged then pcall(AutoHiveBuilder.OnSacrificeChanged) end
+					end
 					task.wait(0.3)
 					continue
 				else
@@ -327,16 +545,41 @@ function AutoHiveBuilder.Start()
 				break
 			end
 
-			setStatus(string.format("Rolling [x%d:y%d] (%d left)...", targetCell.col, targetCell.row, totalNeeded))
+			local jellyDesired, isServerAuto, errMsg = computeJellySettings(remNormal, remGifted, cfg)
+			if not jellyDesired then
+				setStatus(errMsg or "Invalid roll settings")
+				break
+			end
+			applyJellySettings(jellyDesired)
+
+			local modeTag = cfg.FastRoll and ("Fast->" .. tostring(jellyDesired.RollToBeeType))
+				or (jellyDesired.RollToMythic and "Mythic")
+				or (jellyDesired.RollToLegendary and "Leg")
+				or (jellyDesired.RollToGifted and "Gifted")
+				or "Single"
+
+			setStatus(string.format("Rolling [%s] x%d:y%d...", modeTag, targetCell.col, targetCell.row))
 			local newBee, newGifted = useItemOnCell(targetCell.col, targetCell.row, eggType, liveStats)
+
 			if not newBee then
 				liveStats = State.RefreshStats()
 				task.wait(0.25)
 			else
+				if sacIdx then
+					table.remove(cfg.SacrificePriority, sacIdx)
+					ConfigManager.ScheduleAutoSave()
+					if AutoHiveBuilder.OnSacrificeChanged then pcall(AutoHiveBuilder.OnSacrificeChanged) end
+				end
+
+				-- Server Auto-Jelly may consume multiple RJ in one invoke; keep counter accurate when finished
+				if isServerAuto then
+					liveStats = State.RefreshStats()
+				end
+
 				local wantGifted = newGifted and (remGifted[newBee] or 0) > 0
 				local wantNormal = (remNormal[newBee] or 0) > 0
 				local giftedCounts = getGiftedCounts(HiveData.GetHiveSnapshot(liveStats).bees)
-				if wantGifted or wantNormal then
+				if not cfg.FreeRollMode and (wantGifted or wantNormal) then
 					setStatus(string.format("Got %s%s at [x%d:y%d]!", newGifted and "Gifted " or "", newBee, targetCell.col, targetCell.row))
 				elseif isProtected(newBee, newGifted, giftedCounts) then
 					setStatus(string.format("Kept %s%s at [x%d:y%d]", newGifted and "Gifted " or "", newBee, targetCell.col, targetCell.row))
@@ -346,12 +589,14 @@ function AutoHiveBuilder.Start()
 			task.wait(math.max(0.05, tonumber(cfg.DelayBetweenRolls) or 0.25))
 		end
 
+		resetJellySettings()
 		AutoHiveBuilder.Running = false
 	end)
 end
 
 function AutoHiveBuilder.Stop()
 	AutoHiveBuilder.Running = false
+	resetJellySettings()
 	setStatus("Stopped")
 end
 
