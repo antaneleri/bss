@@ -531,6 +531,7 @@ function HiveBuilderWindow.Open(ctx)
 	local refreshBeeList
 	local updateBeeCounters
 	local refreshTargetColors
+	local refreshBrushHeader
 	local hexSlots = {}
 	local ownedTagLabels = {}
 	local targetCountLabels = {}
@@ -605,6 +606,7 @@ function HiveBuilderWindow.Open(ctx)
 		giftedToggleBtn.BackgroundColor3 = brushGifted and THEME.Gifted or THEME.Card
 		giftedToggleBtn.TextColor3 = brushGifted and THEME.Bg or THEME.Text
 		giftedToggleBtn.Text = brushGifted and "Target Mode: GIFTED" or "Target Mode: Normal"
+		if refreshBrushHeader then refreshBrushHeader() end
 		refreshBeeList()
 	end)
 
@@ -710,6 +712,7 @@ function HiveBuilderWindow.Open(ctx)
 				selectBtn.Parent = card
 				selectBtn.MouseButton1Click:Connect(function()
 					brushBee = b.name
+					if refreshBrushHeader then refreshBrushHeader() end
 					refreshBeeList()
 				end)
 
@@ -1260,15 +1263,20 @@ function HiveBuilderWindow.Open(ctx)
 	sacLbl.Size = UDim2.new(1, 0, 0, 16)
 	sacLbl.LayoutOrder = nextROrder()
 	sacLbl.BackgroundTransparency = 1
-	sacLbl.Text = "Sacrifice Priority:"
 	sacLbl.Font = Enum.Font.GothamBold
 	sacLbl.TextSize = 10
 	sacLbl.TextColor3 = THEME.Muted
 	sacLbl.TextXAlignment = Enum.TextXAlignment.Left
 	sacLbl.Parent = rightPanel
 
+	refreshBrushHeader = function()
+		sacLbl.Text = "Sacrifice [" .. brushBee .. (brushGifted and " (G)" or "") .. "]:"
+	end
+	refreshBrushHeader()
+
 	local sacListLbl = Instance.new("TextLabel")
-	sacListLbl.Size = UDim2.new(1, 0, 0, 42)
+	sacListLbl.Size = UDim2.new(1, 0, 0, 36)
+	sacListLbl.AutomaticSize = Enum.AutomaticSize.Y
 	sacListLbl.LayoutOrder = nextROrder()
 	sacListLbl.BackgroundColor3 = THEME.Input
 	sacListLbl.TextWrapped = true
@@ -1277,10 +1285,13 @@ function HiveBuilderWindow.Open(ctx)
 	sacListLbl.TextColor3 = THEME.Text
 	sacListLbl.Parent = rightPanel
 	corner(sacListLbl, 5)
+	local sacPad = Instance.new("UIPadding")
+	sacPad.PaddingTop, sacPad.PaddingBottom, sacPad.PaddingLeft, sacPad.PaddingRight = UDim.new(0, 5), UDim.new(0, 5), UDim.new(0, 6), UDim.new(0, 6)
+	sacPad.Parent = sacListLbl
 
 	local function refreshSacLabel()
 		if #cfg.SacrificePriority == 0 then
-			sacListLbl.Text = "Empty (pick bee + mode on left)"
+			sacListLbl.Text = "Empty (click a bee on left)"
 			return
 		end
 		-- Group consecutive identical entries as "Bee(G) xN" for compact display
@@ -1307,10 +1318,14 @@ function HiveBuilderWindow.Open(ctx)
 
 	local function getOwnedAndSacCounts(beeName, isGifted)
 		snap = ctx.HiveData.GetHiveSnapshot()
-		local owned = 0
+		local owned, otherOwned = 0, 0
 		for _, cell in ipairs(snap.bees) do
-			if cell.beeType == beeName and cell.gifted == isGifted then
-				owned = owned + 1
+			if cell.beeType == beeName then
+				if cell.gifted == isGifted then
+					owned = owned + 1
+				else
+					otherOwned = otherOwned + 1
+				end
 			end
 		end
 		local inSac = 0
@@ -1319,7 +1334,7 @@ function HiveBuilderWindow.Open(ctx)
 				inSac = inSac + 1
 			end
 		end
-		return owned, inSac
+		return owned, inSac, otherOwned
 	end
 
 	local sacRow = Instance.new("Frame")
@@ -1327,6 +1342,21 @@ function HiveBuilderWindow.Open(ctx)
 	sacRow.LayoutOrder = nextROrder()
 	sacRow.BackgroundTransparency = 1
 	sacRow.Parent = rightPanel
+
+	local statusLbl -- forward declaration for add button hints
+
+	local function reportSacLimit(owned, inSac, otherOwned)
+		if not statusLbl then return end
+		if owned == 0 then
+			if otherOwned > 0 then
+				statusLbl.Text = string.format("Status: Need %s mode (%d in hive)", brushGifted and "Normal" or "GIFTED", otherOwned)
+			else
+				statusLbl.Text = string.format("Status: No %s%s in hive", brushGifted and "Gifted " or "", brushBee)
+			end
+		else
+			statusLbl.Text = string.format("Status: Max %d/%d added", inSac, owned)
+		end
+	end
 
 	local addSacBtn = Instance.new("TextButton")
 	addSacBtn.Size = UDim2.new(0.32, 0, 1, 0)
@@ -1339,8 +1369,11 @@ function HiveBuilderWindow.Open(ctx)
 	addSacBtn.Parent = sacRow
 	corner(addSacBtn, 4)
 	addSacBtn.MouseButton1Click:Connect(function()
-		local owned, inSac = getOwnedAndSacCounts(brushBee, brushGifted)
-		if inSac >= owned then return end
+		local owned, inSac, otherOwned = getOwnedAndSacCounts(brushBee, brushGifted)
+		if inSac >= owned then
+			reportSacLimit(owned, inSac, otherOwned)
+			return
+		end
 		table.insert(cfg.SacrificePriority, { bee = brushBee, gifted = brushGifted })
 		refreshSacLabel()
 		ctx.ConfigManager.ScheduleAutoSave()
@@ -1358,9 +1391,12 @@ function HiveBuilderWindow.Open(ctx)
 	addAllSacBtn.Parent = sacRow
 	corner(addAllSacBtn, 4)
 	addAllSacBtn.MouseButton1Click:Connect(function()
-		local owned, inSac = getOwnedAndSacCounts(brushBee, brushGifted)
+		local owned, inSac, otherOwned = getOwnedAndSacCounts(brushBee, brushGifted)
 		local toAdd = owned - inSac
-		if toAdd <= 0 then return end
+		if toAdd <= 0 then
+			reportSacLimit(owned, inSac, otherOwned)
+			return
+		end
 		for _ = 1, toAdd do
 			table.insert(cfg.SacrificePriority, { bee = brushBee, gifted = brushGifted })
 		end
@@ -1385,24 +1421,7 @@ function HiveBuilderWindow.Open(ctx)
 		ctx.ConfigManager.ScheduleAutoSave()
 	end)
 
-	local clrSacBtn = Instance.new("TextButton")
-	clrSacBtn.Size = UDim2.new(0.49, 0, 1, 0)
-	clrSacBtn.Position = UDim2.new(0.51, 0, 0, 0)
-	clrSacBtn.BackgroundColor3 = THEME.Card
-	clrSacBtn.BorderSizePixel = 0
-	clrSacBtn.Text = "Clear"
-	clrSacBtn.Font = Enum.Font.GothamMedium
-	clrSacBtn.TextSize = 10
-	clrSacBtn.TextColor3 = THEME.Danger
-	clrSacBtn.Parent = sacRow
-	corner(clrSacBtn, 4)
-	clrSacBtn.MouseButton1Click:Connect(function()
-		table.clear(cfg.SacrificePriority)
-		refreshSacLabel()
-		ctx.ConfigManager.ScheduleAutoSave()
-	end)
-
-	local statusLbl = Instance.new("TextLabel")
+	statusLbl = Instance.new("TextLabel")
 	statusLbl.Size = UDim2.new(1, 0, 0, 22)
 	statusLbl.LayoutOrder = nextROrder()
 	statusLbl.BackgroundColor3 = THEME.Input
