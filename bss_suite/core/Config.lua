@@ -13,7 +13,13 @@ return {
 	AutoHiveBuilder = {
 		EggType = "RoyalJelly", -- "RoyalJelly" or "StarJelly"
 		DelayBetweenRolls = 0.25,
-		-- Target counts: { ["Precise"] = { count = 10, gifted = false }, ... }
+		SmartRoll = true,
+		FreeRollMode = false,
+		FastRoll = false,
+		FastRollBee = "Auto",       -- "Auto" or specific bee name (e.g. "Fire")
+		FastRollStopHigher = true,  -- true -> PlayerSettings RollToBeeTypeIgnoreHigher = false
+		FastRollStopRarity = "Auto",-- "Auto", "Epic", "Legendary", "Mythic"
+		-- Target counts: { ["Precise"] = { normal = 10, gifted = 0 }, ... }
 		TargetBees = {},
 		-- Milestone rules when hive reaches N bees: { { atBees = 26, action = "Replace", fromBee = "Basic", fromGifted = false, toBee = "Precise", toGifted = false }, ... }
 		PlannedMilestones = {},
