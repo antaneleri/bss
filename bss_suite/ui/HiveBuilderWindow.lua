@@ -11,12 +11,17 @@ local THEME = {
 	Card     = Color3.fromRGB(35, 39, 49),
 	Hover    = Color3.fromRGB(52, 58, 74),
 	Input    = Color3.fromRGB(25, 28, 35),
-	HiveBg   = Color3.fromRGB(44, 39, 25),
-	HexFill  = Color3.fromRGB(36, 38, 46),
-	HexEdge  = Color3.fromRGB(98, 86, 52),
-	GiftedBg = Color3.fromRGB(62, 54, 30),
-	Accent   = Color3.fromRGB(196, 167, 114),
-	Gifted   = Color3.fromRGB(224, 190, 96),
+	HiveBg     = Color3.fromRGB(154, 118, 34),
+	HiveBgEdge = Color3.fromRGB(108, 80, 20),
+	HexFill    = Color3.fromRGB(108, 84, 28),
+	HexEdge    = Color3.fromRGB(132, 104, 38),
+	LockedFill = Color3.fromRGB(76, 58, 20),
+	LockedEdge = Color3.fromRGB(94, 72, 26),
+	BeeEdge    = Color3.fromRGB(122, 92, 28),
+	HoverEdge  = Color3.fromRGB(215, 225, 255),
+	GiftedBg   = Color3.fromRGB(126, 98, 34),
+	Accent     = Color3.fromRGB(196, 167, 114),
+	Gifted     = Color3.fromRGB(246, 214, 44),
 	Text     = Color3.fromRGB(214, 219, 230),
 	Muted    = Color3.fromRGB(134, 142, 160),
 	Success  = Color3.fromRGB(98, 168, 132),
@@ -54,7 +59,7 @@ local function formatMutas(m)
 	return table.concat(p, ", ")
 end
 
--- Clean flat-top regular hexagon (UICorner(2) eliminates subpixel corner spikes)
+-- Sharp flat-top regular hexagon with top border overlay to mask overflowing face corners
 local function createHexCell(parent, cx, cy, hexH, fillColor, edgeColor)
 	local outerW = math.ceil(hexH * 1.1547)
 	local container = Instance.new("Frame")
@@ -64,10 +69,11 @@ local function createHexCell(parent, cx, cy, hexH, fillColor, edgeColor)
 	container.BackgroundTransparency = 1
 	container.Parent = parent
 
-	local outerRects, innerRects = {}, {}
-	local outerS = math.floor(hexH / 1.75)
-	local innerH = hexH - 4
-	local innerS = math.floor(innerH / 1.75)
+	local outerRects, innerRects, edgeStrips = {}, {}, {}
+	local border = 3
+	local outerS = math.round(hexH / 1.73205)
+	local innerH = hexH - border * 2
+	local innerS = math.round(innerH / 1.73205)
 
 	for _, angle in ipairs({ 0, 60, -60 }) do
 		local o = Instance.new("Frame")
@@ -79,7 +85,6 @@ local function createHexCell(parent, cx, cy, hexH, fillColor, edgeColor)
 		o.BorderSizePixel = 0
 		o.ZIndex = 1
 		o.Parent = container
-		corner(o, 2)
 		table.insert(outerRects, o)
 
 		local inn = Instance.new("Frame")
@@ -91,20 +96,43 @@ local function createHexCell(parent, cx, cy, hexH, fillColor, edgeColor)
 		inn.BorderSizePixel = 0
 		inn.ZIndex = 2
 		inn.Parent = container
-		corner(inn, 2)
 		table.insert(innerRects, inn)
+	end
+
+	local r = (hexH - border) * 0.5
+	local rx, ry = r * 0.866025, r * 0.5
+	local stripDefs = {
+		{ 0, -r, 0 },
+		{ 0, r, 0 },
+		{ rx, -ry, 60 },
+		{ -rx, ry, 60 },
+		{ rx, ry, -60 },
+		{ -rx, -ry, -60 },
+	}
+	for _, sd in ipairs(stripDefs) do
+		local strip = Instance.new("Frame")
+		strip.Size = UDim2.fromOffset(outerS, border)
+		strip.Position = UDim2.new(0.5, math.round(sd[1]), 0.5, math.round(sd[2]))
+		strip.AnchorPoint = Vector2.new(0.5, 0.5)
+		strip.Rotation = sd[3]
+		strip.BackgroundColor3 = edgeColor
+		strip.BorderSizePixel = 0
+		strip.ZIndex = 4
+		strip.Parent = container
+		table.insert(edgeStrips, strip)
 	end
 
 	local hitbox = Instance.new("TextButton")
 	hitbox.Size = UDim2.fromScale(1, 1)
 	hitbox.BackgroundTransparency = 1
 	hitbox.Text = ""
-	hitbox.ZIndex = 5
+	hitbox.ZIndex = 6
 	hitbox.Parent = container
 
 	local function setColors(newFill, newEdge)
 		for _, f in ipairs(innerRects) do f.BackgroundColor3 = newFill end
 		for _, e in ipairs(outerRects) do e.BackgroundColor3 = newEdge end
+		for _, s in ipairs(edgeStrips) do s.BackgroundColor3 = newEdge end
 	end
 
 	return container, hitbox, setColors
@@ -139,8 +167,8 @@ function HiveBuilderWindow.Open(ctx)
 	builderGui = gui
 
 	local main = Instance.new("Frame")
-	main.Size = UDim2.fromOffset(780, 500)
-	main.Position = UDim2.new(0.5, -390, 0.5, -250)
+	main.Size = UDim2.fromOffset(820, 536)
+	main.Position = UDim2.new(0.5, -410, 0.5, -268)
 	main.BackgroundColor3 = THEME.Bg
 	main.BorderSizePixel = 0
 	main.Parent = gui
@@ -188,7 +216,7 @@ function HiveBuilderWindow.Open(ctx)
 	corner(leftPanel, 6)
 
 	local centerPanel = Instance.new("Frame")
-	centerPanel.Size = UDim2.new(0, 256, 1, -46)
+	centerPanel.Size = UDim2.new(0, 276, 1, -46)
 	centerPanel.Position = UDim2.new(0, 266, 0, 40)
 	centerPanel.BackgroundColor3 = THEME.Surface
 	centerPanel.BorderSizePixel = 0
@@ -196,8 +224,8 @@ function HiveBuilderWindow.Open(ctx)
 	corner(centerPanel, 6)
 
 	local rightPanel = Instance.new("ScrollingFrame")
-	rightPanel.Size = UDim2.new(0, 244, 1, -46)
-	rightPanel.Position = UDim2.new(0, 528, 0, 40)
+	rightPanel.Size = UDim2.new(0, 264, 1, -46)
+	rightPanel.Position = UDim2.new(0, 548, 0, 40)
 	rightPanel.BackgroundColor3 = THEME.Surface
 	rightPanel.BorderSizePixel = 0
 	rightPanel.ScrollBarThickness = 3
@@ -269,16 +297,25 @@ function HiveBuilderWindow.Open(ctx)
 	corner(hoverInfoLbl, 4)
 
 	local hiveBoard = Instance.new("Frame")
-	hiveBoard.Size = UDim2.fromOffset(220, 386)
-	hiveBoard.Position = UDim2.new(0.5, -110, 0, 60)
-	hiveBoard.BackgroundColor3 = THEME.HiveBg
+	hiveBoard.Size = UDim2.fromOffset(224, 424)
+	hiveBoard.Position = UDim2.new(0.5, -112, 0, 60)
+	hiveBoard.BackgroundColor3 = Color3.new(1, 1, 1)
 	hiveBoard.BorderSizePixel = 0
 	hiveBoard.Parent = centerPanel
-	corner(hiveBoard, 8)
+	corner(hiveBoard, 10)
+
+	local hiveGrad = Instance.new("UIGradient")
+	hiveGrad.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, THEME.HiveBgEdge),
+		ColorSequenceKeypoint.new(0.5, THEME.HiveBg),
+		ColorSequenceKeypoint.new(1, THEME.HiveBgEdge),
+	})
+	hiveGrad.Rotation = 90
+	hiveGrad.Parent = hiveBoard
 
 	local plannedPanel = Instance.new("ScrollingFrame")
-	plannedPanel.Size = UDim2.fromOffset(244, 386)
-	plannedPanel.Position = UDim2.new(0.5, -122, 0, 60)
+	plannedPanel.Size = UDim2.fromOffset(264, 424)
+	plannedPanel.Position = UDim2.new(0.5, -132, 0, 60)
 	plannedPanel.BackgroundColor3 = THEME.Input
 	plannedPanel.BorderSizePixel = 0
 	plannedPanel.ScrollBarThickness = 3
@@ -589,11 +626,10 @@ function HiveBuilderWindow.Open(ctx)
 				end)
 
 				local vis = ctx.HiveData.GetBeeFaceVisual(b.name, brushGifted)
-				local faceBg = Instance.new("Frame")
+				local faceBg = Instance.new("CanvasGroup")
 				faceBg.Size = UDim2.fromOffset(36, 36)
 				faceBg.Position = UDim2.new(0.5, -18, 0, 3)
 				faceBg.BackgroundColor3 = vis.bgColor
-				faceBg.ClipsDescendants = true
 				faceBg.BorderSizePixel = 0
 				faceBg.ZIndex = 1
 				faceBg.Parent = selectBtn
@@ -705,22 +741,20 @@ function HiveBuilderWindow.Open(ctx)
 			cellMap[c.col .. ":" .. c.row] = c
 		end
 
-		local maxDisplay = snap.unlockedSlots
-		local shownCount = 0
-
+		local slotIndex = 0
 		local hexH = 36
+		local dy = 38
 		local dx = 33
-		local dy = 36
-		local startX = 44
-		local bottomY = 360
+		local startX = 46
+		local bottomY = 390
 
 		for row = 1, 10 do
 			for col = 1, 5 do
-				if shownCount >= maxDisplay then break end
-				shownCount = shownCount + 1
+				slotIndex = slotIndex + 1
+				local isLocked = slotIndex > snap.unlockedSlots
 
 				local key = "x" .. col .. ":y" .. row
-				local cellData = cellMap[col .. ":" .. row]
+				local cellData = (not isLocked) and cellMap[col .. ":" .. row] or nil
 				local displayBee, displayGifted, displayLvl, displayMutas
 				if cellData then
 					displayBee, displayGifted, displayLvl, displayMutas = cellData.beeType, cellData.gifted, cellData.level, cellData.mutas
@@ -731,14 +765,22 @@ function HiveBuilderWindow.Open(ctx)
 				local cy = bottomY - (row - 1) * dy + staggerY
 
 				local vis = displayBee and ctx.HiveData.GetBeeFaceVisual(displayBee, displayGifted) or nil
-				local fillCol = vis and vis.bgColor or (displayGifted and THEME.GiftedBg or THEME.HexFill)
-				local edgeCol = displayGifted and THEME.Gifted or THEME.HexEdge
+				local fillCol, edgeCol
+				if isLocked then
+					fillCol, edgeCol = THEME.LockedFill, THEME.LockedEdge
+				elseif vis then
+					fillCol = vis.bgColor
+					edgeCol = displayGifted and THEME.Gifted or THEME.BeeEdge
+				else
+					fillCol = displayGifted and THEME.GiftedBg or THEME.HexFill
+					edgeCol = displayGifted and THEME.Gifted or THEME.HexEdge
+				end
 				local hex, hitbox, setHexColors = createHexCell(hiveBoard, cx, cy, hexH, fillCol, edgeCol)
 
 				if displayBee and vis then
 					local img = Instance.new("ImageLabel")
-					img.Size = UDim2.fromOffset(25, 25)
-					img.Position = UDim2.fromScale(0.58, 0.5)
+					img.Size = UDim2.fromOffset(26, 26)
+					img.Position = UDim2.fromScale(0.5, 0.5)
 					img.AnchorPoint = Vector2.new(0.5, 0.5)
 					img.ScaleType = Enum.ScaleType.Fit
 					img.BackgroundTransparency = 1
@@ -751,33 +793,37 @@ function HiveBuilderWindow.Open(ctx)
 						local lum = 0.299 * fillCol.R + 0.587 * fillCol.G + 0.114 * fillCol.B
 						local lvlLbl = Instance.new("TextLabel")
 						lvlLbl.Size = UDim2.fromOffset(14, 12)
-						lvlLbl.Position = UDim2.fromScale(0.16, 0.5)
+						lvlLbl.Position = UDim2.fromScale(0.12, 0.5)
 						lvlLbl.AnchorPoint = Vector2.new(0, 0.5)
 						lvlLbl.BackgroundTransparency = 1
 						lvlLbl.Text = tostring(displayLvl)
 						lvlLbl.Font = Enum.Font.GothamBold
 						lvlLbl.TextSize = 8
 						lvlLbl.TextColor3 = (lum > 0.58) and THEME.Bg or THEME.Text
+						lvlLbl.TextStrokeColor3 = (lum > 0.58) and Color3.new(1, 1, 1) or Color3.new(0, 0, 0)
+						lvlLbl.TextStrokeTransparency = 0.55
 						lvlLbl.TextXAlignment = Enum.TextXAlignment.Left
-						lvlLbl.ZIndex = 4
+						lvlLbl.ZIndex = 5
 						lvlLbl.Parent = hex
 					end
 
 					if displayMutas and next(displayMutas) ~= nil then
 						local mutDot = Instance.new("Frame")
 						mutDot.Size = UDim2.fromOffset(4, 4)
-						mutDot.Position = UDim2.new(0.76, 0, 0.22, 0)
+						mutDot.Position = UDim2.new(0.84, 0, 0.5, -2)
 						mutDot.BackgroundColor3 = THEME.Success
 						mutDot.BorderSizePixel = 0
-						mutDot.ZIndex = 4
+						mutDot.ZIndex = 5
 						mutDot.Parent = hex
 						corner(mutDot, 2)
 					end
 				end
 
 				hitbox.MouseEnter:Connect(function()
-					setHexColors(THEME.Hover, THEME.Accent)
-					if cellData then
+					setHexColors(vis and fillCol or THEME.Hover, THEME.HoverEdge)
+					if isLocked then
+						hoverInfoLbl.Text = "[" .. key .. "] Locked slot"
+					elseif cellData then
 						hoverInfoLbl.Text = string.format("[%s] %s Lvl %d • %s • %s",
 							key, cellData.beeType, cellData.level, cellData.gifted and "Gifted" or "Norm", formatMutas(cellData.mutas))
 					else
