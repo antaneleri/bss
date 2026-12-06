@@ -324,30 +324,51 @@ local function findEmptySlot(snap)
 	return nil
 end
 
-local function buildPlan(snap)
+local function buildPlan(snap, activeFreeCell)
 	local cfg = Config.AutoHiveBuilder
 	local remNormal, remGifted = {}, {}
 	local totalConfigured = 0
 
-	if not cfg.FreeRollMode then
-		for beeName, entry in pairs(cfg.TargetBees or {}) do
-			local nCnt, gCnt = readTargetCounts(entry)
-			if nCnt > 0 then remNormal[beeName] = nCnt end
-			if gCnt > 0 then remGifted[beeName] = gCnt end
-			totalConfigured = totalConfigured + nCnt + gCnt
+	if cfg.FreeRollMode then
+		-- Continue finishing the currently rolled sacrifice slot until it lands on a protected/target bee
+		if activeFreeCell then
+			local giftedCounts = getGiftedCounts(snap.bees)
+			for _, cell in ipairs(snap.bees) do
+				if cell.col == activeFreeCell.col and cell.row == activeFreeCell.row then
+					if not isProtected(cell.beeType, cell.gifted, giftedCounts) then
+						return remNormal, remGifted, cell, 1, nil, 0, nil
+					end
+					break
+				end
+			end
 		end
+
+		-- Only pick cells explicitly listed in SacrificePriority
+		for sacIdx, sac in ipairs(cfg.SacrificePriority or {}) do
+			local sBee = cleanBeeName(type(sac) == "table" and sac.bee or tostring(sac))
+			local sGifted = type(sac) == "table" and (sac.gifted == true) or false
+			for _, cell in ipairs(snap.bees) do
+				if cell.beeType == sBee and cell.gifted == sGifted then
+					return remNormal, remGifted, cell, 1, nil, 0, sacIdx
+				end
+			end
+		end
+
+		return remNormal, remGifted, nil, 1, nil, 0, nil
+	end
+
+	for beeName, entry in pairs(cfg.TargetBees or {}) do
+		local nCnt, gCnt = readTargetCounts(entry)
+		if nCnt > 0 then remNormal[beeName] = nCnt end
+		if gCnt > 0 then remGifted[beeName] = gCnt end
+		totalConfigured = totalConfigured + nCnt + gCnt
 	end
 
 	local nonTargetCells = {}
 	local totalNeeded = 0
 	local missingEventBee = nil
 
-	if cfg.FreeRollMode then
-		for _, cell in ipairs(snap.bees) do
-			table.insert(nonTargetCells, cell)
-		end
-		totalNeeded = 1
-	else
+	do
 		-- 1. Match Gifted targets with Gifted bees
 		local matched = {}
 		for i, cell in ipairs(snap.bees) do
@@ -485,6 +506,8 @@ function AutoHiveBuilder.Start()
 		setStatus("Syncing stats...")
 		local liveStats = State.RefreshStats()
 		local cfg = Config.AutoHiveBuilder
+		local activeFreeCell = nil
+		local rolledAnyFree = false
 
 		while AutoHiveBuilder.Running do
 			local snap = HiveData.GetHiveSnapshot(liveStats)
@@ -492,7 +515,7 @@ function AutoHiveBuilder.Start()
 				applyMilestonesIfReady(snap)
 			end
 
-			local remNormal, remGifted, targetCell, totalNeeded, missingEventBee, totalConfigured, sacIdx = buildPlan(snap)
+			local remNormal, remGifted, targetCell, totalNeeded, missingEventBee, totalConfigured, sacIdx = buildPlan(snap, activeFreeCell)
 			if not cfg.FreeRollMode and totalConfigured > snap.unlockedSlots then
 				setStatus(string.format("Too many targets (%d/%d)!", totalConfigured, snap.unlockedSlots))
 				break
@@ -502,7 +525,17 @@ function AutoHiveBuilder.Start()
 				break
 			end
 			if not targetCell then
-				setStatus("No replaceable cells")
+				if cfg.FreeRollMode then
+					if rolledAnyFree and #cfg.SacrificePriority == 0 then
+						setStatus("Sacrifice roll complete!")
+					elseif #cfg.SacrificePriority == 0 then
+						setStatus("Sacrifice list empty")
+					else
+						setStatus("No matching bees in Sacrifice")
+					end
+				else
+					setStatus("No replaceable cells")
+				end
 				break
 			end
 
@@ -562,6 +595,7 @@ function AutoHiveBuilder.Start()
 			local newBee, newGifted = useItemOnCell(targetCell.col, targetCell.row, eggType, liveStats)
 
 			if not newBee then
+				activeFreeCell = nil
 				liveStats = State.RefreshStats()
 				task.wait(0.25)
 			else
@@ -579,10 +613,25 @@ function AutoHiveBuilder.Start()
 				local wantGifted = newGifted and (remGifted[newBee] or 0) > 0
 				local wantNormal = (remNormal[newBee] or 0) > 0
 				local giftedCounts = getGiftedCounts(HiveData.GetHiveSnapshot(liveStats).bees)
-				if not cfg.FreeRollMode and (wantGifted or wantNormal) then
-					setStatus(string.format("Got %s%s at [x%d:y%d]!", newGifted and "Gifted " or "", newBee, targetCell.col, targetCell.row))
-				elseif isProtected(newBee, newGifted, giftedCounts) then
-					setStatus(string.format("Kept %s%s at [x%d:y%d]", newGifted and "Gifted " or "", newBee, targetCell.col, targetCell.row))
+				local protectedHit = isProtected(newBee, newGifted, giftedCounts)
+				local fastTarget = (cfg.FastRoll and jellyDesired and jellyDesired.RollToBeeType ~= "") and jellyDesired.RollToBeeType or nil
+				local fastHit = fastTarget and (newBee == fastTarget)
+
+				if cfg.FreeRollMode then
+					rolledAnyFree = true
+					if protectedHit or fastHit then
+						activeFreeCell = nil
+						setStatus(string.format("Kept %s%s at [x%d:y%d]", newGifted and "Gifted " or "", newBee, targetCell.col, targetCell.row))
+					else
+						activeFreeCell = { col = targetCell.col, row = targetCell.row }
+					end
+				else
+					activeFreeCell = nil
+					if wantGifted or wantNormal then
+						setStatus(string.format("Got %s%s at [x%d:y%d]!", newGifted and "Gifted " or "", newBee, targetCell.col, targetCell.row))
+					elseif protectedHit then
+						setStatus(string.format("Kept %s%s at [x%d:y%d]", newGifted and "Gifted " or "", newBee, targetCell.col, targetCell.row))
+					end
 				end
 			end
 
