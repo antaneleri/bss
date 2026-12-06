@@ -65,8 +65,8 @@ function HiveData.GetTreatBondMultiplier()
 	return (ok and type(oldVal) == "number") and oldVal or 1.0
 end
 
-function HiveData.GetHiveSnapshot()
-	local stats = State.GetStats()
+function HiveData.GetHiveSnapshot(customStats)
+	local stats = customStats or State.GetStats()
 	local mult = HiveData.GetTreatBondMultiplier()
 	local bondPerTreat = 10 * mult
 	local cells = {}
@@ -117,6 +117,38 @@ function HiveData.GetHiveSnapshot()
 	end
 
 	scan(stats.Honeycomb, nil)
+
+	-- Overlay live cell patches from BeePopup (ClientStatCache may lag on script rolls)
+	local indexByKey = {}
+	for i, c in ipairs(cells) do
+		indexByKey[c.col .. ":" .. c.row] = i
+	end
+	for key, patch in pairs(State.GetCellPatches()) do
+		local idx = indexByKey[key]
+		if idx then
+			cells[idx].beeType = patch.beeType
+			cells[idx].gifted = patch.gifted
+			cells[idx].rarity = HiveData.GetRarity(patch.beeType)
+		else
+			local cStr, rStr = key:match("^(%d+):(%d+)$")
+			if cStr and rStr then
+				local okN, nextBase = pcall(BeeStats.LvlToTotalBond, 2)
+				local treatsNeeded = (okN and type(nextBase) == "number") and math.ceil(nextBase / bondPerTreat) or 0
+				table.insert(cells, {
+					col = tonumber(cStr),
+					row = tonumber(rStr),
+					beeType = patch.beeType,
+					rarity = HiveData.GetRarity(patch.beeType),
+					gifted = patch.gifted,
+					level = 1,
+					bond = 0,
+					mutas = nil,
+					treatsNeeded = treatsNeeded,
+				})
+			end
+		end
+	end
+
 	table.sort(cells, function(a, b)
 		if a.col ~= b.col then return a.col < b.col end
 		return a.row < b.row
