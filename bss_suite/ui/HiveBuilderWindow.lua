@@ -1683,7 +1683,7 @@ function HiveBuilderWindow.Open(ctx)
 
 	-- Live sync on manual egg hatch / royal jelly roll / reopen
 	local beePopup = ReplicatedStorage.Events:WaitForChild("BeePopup")
-	ctx.State.TrackConnection(beePopup.OnClientEvent:Connect(function(newBee, newGifted, _, _, success, cCol, cRow)
+	ctx.State.TrackConnection(beePopup.OnClientEvent:Connect(function(newBee, _, _, newGifted, success, cCol, cRow)
 		if ctx.AutoHiveBuilder.Running or not builderGui or not builderGui.Enabled then return end
 		if success ~= false and newBee and cCol and cRow then
 			local clean = tostring(newBee):gsub("^%s*(.-)%s*$", "%1"):gsub("%s+Bee$", "")
