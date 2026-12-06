@@ -1129,8 +1129,6 @@ function HiveBuilderWindow.Open(ctx)
 	end)
 
 	addRightToggle("Smart Roll (Auto-Jelly)", function() return cfg.SmartRoll ~= false end, function(v) cfg.SmartRoll = v end)
-	addRightToggle("Free Roll (Sacrifice Only)", function() return cfg.FreeRollMode == true end, function(v) cfg.FreeRollMode = v end, THEME.Accent)
-
 	-- Free Roll: Until Rarity dropdown (None / Legendary / Mythic)
 	local freeUntilOpts = { "None", "Legendary", "Mythic" }
 	local freeUntilOpen = false
@@ -1201,7 +1199,7 @@ function HiveBuilderWindow.Open(ctx)
 		end)
 	end
 
-	-- Free Roll: Require Gifted checkbox
+	-- Free Roll: Require Gifted pill switch (Interface.lua style)
 	local reqGiftRow = Instance.new("TextButton")
 	reqGiftRow.Size = UDim2.new(1, 0, 0, 24)
 	reqGiftRow.LayoutOrder = nextROrder()
@@ -1212,36 +1210,35 @@ function HiveBuilderWindow.Open(ctx)
 	reqGiftRow.Parent = rightPanel
 	corner(reqGiftRow, 5)
 
-	local reqGiftBox = Instance.new("Frame")
-	reqGiftBox.Size = UDim2.fromOffset(14, 14)
-	reqGiftBox.Position = UDim2.new(0, 8, 0.5, -7)
-	reqGiftBox.BorderSizePixel = 0
-	reqGiftBox.Parent = reqGiftRow
-	corner(reqGiftBox, 3)
-
-	local reqGiftTick = Instance.new("TextLabel")
-	reqGiftTick.Size = UDim2.fromScale(1, 1)
-	reqGiftTick.BackgroundTransparency = 1
-	reqGiftTick.Font = Enum.Font.GothamBold
-	reqGiftTick.TextSize = 10
-	reqGiftTick.TextColor3 = THEME.Bg
-	reqGiftTick.Parent = reqGiftBox
-
 	local reqGiftLbl = Instance.new("TextLabel")
-	reqGiftLbl.Size = UDim2.new(1, -30, 1, 0)
-	reqGiftLbl.Position = UDim2.new(0, 28, 0, 0)
+	reqGiftLbl.Size = UDim2.new(1, -46, 1, 0)
+	reqGiftLbl.Position = UDim2.new(0, 8, 0, 0)
 	reqGiftLbl.BackgroundTransparency = 1
-	reqGiftLbl.Text = "Require Gifted (Free Roll)"
+	reqGiftLbl.Text = "Require Gifted"
 	reqGiftLbl.Font = Enum.Font.GothamMedium
 	reqGiftLbl.TextSize = 10
 	reqGiftLbl.TextColor3 = THEME.Text
 	reqGiftLbl.TextXAlignment = Enum.TextXAlignment.Left
 	reqGiftLbl.Parent = reqGiftRow
 
+	local reqGiftPill = Instance.new("Frame")
+	reqGiftPill.Size = UDim2.fromOffset(30, 14)
+	reqGiftPill.Position = UDim2.new(1, -38, 0.5, -7)
+	reqGiftPill.BorderSizePixel = 0
+	reqGiftPill.Parent = reqGiftRow
+	corner(reqGiftPill, 7)
+
+	local reqGiftKnob = Instance.new("Frame")
+	reqGiftKnob.Size = UDim2.fromOffset(10, 10)
+	reqGiftKnob.BackgroundColor3 = THEME.Text
+	reqGiftKnob.BorderSizePixel = 0
+	reqGiftKnob.Parent = reqGiftPill
+	corner(reqGiftKnob, 5)
+
 	local function refreshReqGift()
 		local on = (cfg.FreeRollRequireGifted == true)
-		reqGiftBox.BackgroundColor3 = on and THEME.Gifted or THEME.Input
-		reqGiftTick.Text = on and "v" or ""
+		reqGiftPill.BackgroundColor3 = on and THEME.Success or THEME.Input
+		reqGiftKnob.Position = on and UDim2.new(1, -12, 0.5, -5) or UDim2.new(0, 2, 0.5, -5)
 	end
 	refreshReqGift()
 	reqGiftRow.MouseButton1Click:Connect(function()
@@ -1249,6 +1246,8 @@ function HiveBuilderWindow.Open(ctx)
 		refreshReqGift()
 		ctx.ConfigManager.ScheduleAutoSave()
 	end)
+
+	addRightToggle("Free Roll (Sacrifice Only)", function() return cfg.FreeRollMode == true end, function(v) cfg.FreeRollMode = v end, THEME.Accent)
 
 	addRightToggle("Fast Roll (Until Bee)", function() return cfg.FastRoll == true end, function(v) cfg.FastRoll = v end, THEME.Accent)
 
