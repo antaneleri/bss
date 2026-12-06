@@ -493,6 +493,9 @@ function HiveBuilderWindow.Open(ctx)
 
 	local renderHiveGrid
 	local refreshBeeList
+	local updateBeeCounters
+	local hexSlots = {}
+	local ownedTagLabels = {}
 
 	-- ========================
 	-- LEFT PANEL (3-Col Bee Faces)
@@ -591,10 +594,22 @@ function HiveBuilderWindow.Open(ctx)
 		return counts
 	end
 
+	updateBeeCounters = function()
+		snap = ctx.HiveData.GetHiveSnapshot()
+		local ownedCounts = getCurrentHiveCounts()
+		for beeName, lbl in pairs(ownedTagLabels) do
+			if lbl and lbl.Parent then
+				lbl.Text = tostring(ownedCounts[beeName] or 0)
+			end
+		end
+		slotCounterLbl.Text = string.format("%d/%d", getTotalTargetCount(), snap.unlockedSlots)
+	end
+
 	refreshBeeList = function()
 		for _, ch in ipairs(beeScroll:GetChildren()) do
 			if ch:IsA("Frame") then ch:Destroy() end
 		end
+		table.clear(ownedTagLabels)
 		snap = ctx.HiveData.GetHiveSnapshot()
 		local ownedCounts = getCurrentHiveCounts()
 		local maxCap = snap.unlockedSlots
@@ -626,17 +641,18 @@ function HiveBuilderWindow.Open(ctx)
 				end)
 
 				local vis = ctx.HiveData.GetBeeFaceVisual(b.name, brushGifted)
-				local faceBg = Instance.new("CanvasGroup")
+				local faceBg = Instance.new("Frame")
 				faceBg.Size = UDim2.fromOffset(36, 36)
 				faceBg.Position = UDim2.new(0.5, -18, 0, 3)
 				faceBg.BackgroundColor3 = vis.bgColor
+				faceBg.ClipsDescendants = true
 				faceBg.BorderSizePixel = 0
 				faceBg.ZIndex = 1
 				faceBg.Parent = selectBtn
 				corner(faceBg, 6)
 
 				local icon = Instance.new("ImageLabel")
-				icon.Size = UDim2.fromScale(1, 1)
+				icon.Size = UDim2.fromScale(0.84, 0.84)
 				icon.Position = UDim2.fromScale(0.5, 0.5)
 				icon.AnchorPoint = Vector2.new(0.5, 0.5)
 				icon.ScaleType = Enum.ScaleType.Fit
@@ -657,6 +673,7 @@ function HiveBuilderWindow.Open(ctx)
 				ownedTag.TextXAlignment = Enum.TextXAlignment.Right
 				ownedTag.ZIndex = 3
 				ownedTag.Parent = selectBtn
+				ownedTagLabels[b.name] = ownedTag
 
 				local nameLbl = Instance.new("TextLabel")
 				nameLbl.Size = UDim2.new(1, -4, 0, 22)
@@ -704,18 +721,27 @@ function HiveBuilderWindow.Open(ctx)
 				corner(plusBtn, 3)
 
 				minusBtn.MouseButton1Click:Connect(function()
-					local val = math.max(0, curTarget - 1)
+					local entry = cfg.TargetBees[b.name]
+					local cur = type(entry) == "table" and (entry.count or 0) or (tonumber(entry) or 0)
+					local val = math.max(0, cur - 1)
 					cfg.TargetBees[b.name] = (val > 0) and { count = val, gifted = brushGifted } or nil
+					cntLbl.Text = tostring(val)
+					cntLbl.TextColor3 = (val > 0) and THEME.Accent or THEME.Muted
+					slotCounterLbl.Text = string.format("%d/%d", getTotalTargetCount(), snap.unlockedSlots)
 					ctx.ConfigManager.ScheduleAutoSave()
-					refreshBeeList()
 				end)
 
 				plusBtn.MouseButton1Click:Connect(function()
-					if getTotalTargetCount() >= maxCap then return end
-					if b.rarity == "Event" and curTarget >= 1 then return end
-					cfg.TargetBees[b.name] = { count = curTarget + 1, gifted = brushGifted }
+					local entry = cfg.TargetBees[b.name]
+					local cur = type(entry) == "table" and (entry.count or 0) or (tonumber(entry) or 0)
+					if getTotalTargetCount() >= snap.unlockedSlots then return end
+					if b.rarity == "Event" and cur >= 1 then return end
+					local val = cur + 1
+					cfg.TargetBees[b.name] = { count = val, gifted = brushGifted }
+					cntLbl.Text = tostring(val)
+					cntLbl.TextColor3 = THEME.Accent
+					slotCounterLbl.Text = string.format("%d/%d", getTotalTargetCount(), snap.unlockedSlots)
 					ctx.ConfigManager.ScheduleAutoSave()
-					refreshBeeList()
 				end)
 			end
 		end
@@ -730,10 +756,146 @@ function HiveBuilderWindow.Open(ctx)
 	-- ========================
 	-- HEXAGONAL HIVE RENDERING
 	-- ========================
-	renderHiveGrid = function()
-		for _, ch in ipairs(hiveBoard:GetChildren()) do
-			if ch:IsA("Frame") then ch:Destroy() end
+	local function updateHexSlot(slotKey, isLocked, cellData)
+		local s = hexSlots[slotKey]
+		if not s then return end
+
+		s.isLocked = isLocked
+		s.cellData = cellData
+
+		local displayBee = cellData and cellData.beeType or nil
+		local displayGifted = cellData and (cellData.gifted == true) or false
+		local displayLvl = cellData and cellData.level or nil
+		local displayMutas = cellData and cellData.mutas or nil
+
+		local vis = displayBee and ctx.HiveData.GetBeeFaceVisual(displayBee, displayGifted) or nil
+		local fillCol, edgeCol
+		if isLocked then
+			fillCol, edgeCol = THEME.LockedFill, THEME.LockedEdge
+		elseif vis then
+			fillCol = vis.bgColor
+			edgeCol = displayGifted and THEME.Gifted or THEME.BeeEdge
+		else
+			fillCol = THEME.HexFill
+			edgeCol = THEME.HexEdge
 		end
+
+		s.hasBee = (vis ~= nil)
+		s.fillCol = fillCol
+		s.edgeCol = edgeCol
+		s.setColors(fillCol, edgeCol)
+
+		if vis then
+			s.img.Image = vis.image
+			s.img.ImageColor3 = vis.imageColor
+			s.img.Visible = true
+		else
+			s.img.Visible = false
+		end
+
+		if displayBee and displayLvl then
+			local lum = 0.299 * fillCol.R + 0.587 * fillCol.G + 0.114 * fillCol.B
+			s.lvlLbl.Text = tostring(displayLvl)
+			s.lvlLbl.TextColor3 = (lum > 0.58) and THEME.Bg or THEME.Text
+			s.lvlLbl.TextStrokeColor3 = (lum > 0.58) and Color3.new(1, 1, 1) or Color3.new(0, 0, 0)
+			s.lvlLbl.Visible = true
+		else
+			s.lvlLbl.Visible = false
+		end
+
+		s.mutDot.Visible = (displayBee ~= nil and displayMutas ~= nil and next(displayMutas) ~= nil)
+	end
+
+	local function buildHexBoardOnce()
+		if next(hexSlots) ~= nil then return end
+		local hexH = 36
+		local dy = 38
+		local dx = 33
+		local startX = 46
+		local bottomY = 390
+		local idx = 0
+
+		for row = 1, 10 do
+			for col = 1, 5 do
+				idx = idx + 1
+				local slotKey = col .. ":" .. row
+				local keyLabel = "x" .. col .. ":y" .. row
+				local cx = startX + (col - 1) * dx
+				local staggerY = (col % 2 == 0) and (-dy * 0.5) or 0
+				local cy = bottomY - (row - 1) * dy + staggerY
+
+				local hex, hitbox, setHexColors = createHexCell(hiveBoard, cx, cy, hexH, THEME.HexFill, THEME.HexEdge)
+
+				local img = Instance.new("ImageLabel")
+				img.Size = UDim2.fromOffset(26, 26)
+				img.Position = UDim2.fromScale(0.5, 0.5)
+				img.AnchorPoint = Vector2.new(0.5, 0.5)
+				img.ScaleType = Enum.ScaleType.Fit
+				img.BackgroundTransparency = 1
+				img.ZIndex = 3
+				img.Visible = false
+				img.Parent = hex
+
+				local lvlLbl = Instance.new("TextLabel")
+				lvlLbl.Size = UDim2.fromOffset(14, 12)
+				lvlLbl.Position = UDim2.fromScale(0.12, 0.5)
+				lvlLbl.AnchorPoint = Vector2.new(0, 0.5)
+				lvlLbl.BackgroundTransparency = 1
+				lvlLbl.Font = Enum.Font.GothamBold
+				lvlLbl.TextSize = 8
+				lvlLbl.TextStrokeTransparency = 0.55
+				lvlLbl.TextXAlignment = Enum.TextXAlignment.Left
+				lvlLbl.ZIndex = 5
+				lvlLbl.Visible = false
+				lvlLbl.Parent = hex
+
+				local mutDot = Instance.new("Frame")
+				mutDot.Size = UDim2.fromOffset(4, 4)
+				mutDot.Position = UDim2.new(0.84, 0, 0.5, -2)
+				mutDot.BackgroundColor3 = THEME.Success
+				mutDot.BorderSizePixel = 0
+				mutDot.ZIndex = 5
+				mutDot.Visible = false
+				mutDot.Parent = hex
+				corner(mutDot, 2)
+
+				local slotState = {
+					slotIndex = idx,
+					keyLabel = keyLabel,
+					isLocked = false,
+					cellData = nil,
+					hasBee = false,
+					fillCol = THEME.HexFill,
+					edgeCol = THEME.HexEdge,
+					setColors = setHexColors,
+					img = img,
+					lvlLbl = lvlLbl,
+					mutDot = mutDot,
+				}
+				hexSlots[slotKey] = slotState
+
+				hitbox.MouseEnter:Connect(function()
+					slotState.setColors(slotState.hasBee and slotState.fillCol or THEME.Hover, THEME.HoverEdge)
+					if slotState.isLocked then
+						hoverInfoLbl.Text = "[" .. slotState.keyLabel .. "] Locked slot"
+					elseif slotState.cellData then
+						local c = slotState.cellData
+						hoverInfoLbl.Text = string.format("[%s] %s Lvl %d • %s • %s",
+							slotState.keyLabel, c.beeType, c.level or 1, c.gifted and "Gifted" or "Norm", formatMutas(c.mutas))
+					else
+						hoverInfoLbl.Text = "[" .. slotState.keyLabel .. "] Empty slot"
+					end
+				end)
+
+				hitbox.MouseLeave:Connect(function()
+					slotState.setColors(slotState.fillCol, slotState.edgeCol)
+				end)
+			end
+		end
+	end
+
+	renderHiveGrid = function()
+		buildHexBoardOnce()
 		snap = ctx.HiveData.GetHiveSnapshot()
 
 		local cellMap = {}
@@ -742,98 +904,12 @@ function HiveBuilderWindow.Open(ctx)
 		end
 
 		local slotIndex = 0
-		local hexH = 36
-		local dy = 38
-		local dx = 33
-		local startX = 46
-		local bottomY = 390
-
 		for row = 1, 10 do
 			for col = 1, 5 do
 				slotIndex = slotIndex + 1
 				local isLocked = slotIndex > snap.unlockedSlots
-
-				local key = "x" .. col .. ":y" .. row
-				local cellData = (not isLocked) and cellMap[col .. ":" .. row] or nil
-				local displayBee, displayGifted, displayLvl, displayMutas
-				if cellData then
-					displayBee, displayGifted, displayLvl, displayMutas = cellData.beeType, cellData.gifted, cellData.level, cellData.mutas
-				end
-
-				local cx = startX + (col - 1) * dx
-				local staggerY = (col % 2 == 0) and (-dy * 0.5) or 0
-				local cy = bottomY - (row - 1) * dy + staggerY
-
-				local vis = displayBee and ctx.HiveData.GetBeeFaceVisual(displayBee, displayGifted) or nil
-				local fillCol, edgeCol
-				if isLocked then
-					fillCol, edgeCol = THEME.LockedFill, THEME.LockedEdge
-				elseif vis then
-					fillCol = vis.bgColor
-					edgeCol = displayGifted and THEME.Gifted or THEME.BeeEdge
-				else
-					fillCol = displayGifted and THEME.GiftedBg or THEME.HexFill
-					edgeCol = displayGifted and THEME.Gifted or THEME.HexEdge
-				end
-				local hex, hitbox, setHexColors = createHexCell(hiveBoard, cx, cy, hexH, fillCol, edgeCol)
-
-				if displayBee and vis then
-					local img = Instance.new("ImageLabel")
-					img.Size = UDim2.fromOffset(26, 26)
-					img.Position = UDim2.fromScale(0.5, 0.5)
-					img.AnchorPoint = Vector2.new(0.5, 0.5)
-					img.ScaleType = Enum.ScaleType.Fit
-					img.BackgroundTransparency = 1
-					img.Image = vis.image
-					img.ImageColor3 = vis.imageColor
-					img.ZIndex = 3
-					img.Parent = hex
-
-					if displayLvl then
-						local lum = 0.299 * fillCol.R + 0.587 * fillCol.G + 0.114 * fillCol.B
-						local lvlLbl = Instance.new("TextLabel")
-						lvlLbl.Size = UDim2.fromOffset(14, 12)
-						lvlLbl.Position = UDim2.fromScale(0.12, 0.5)
-						lvlLbl.AnchorPoint = Vector2.new(0, 0.5)
-						lvlLbl.BackgroundTransparency = 1
-						lvlLbl.Text = tostring(displayLvl)
-						lvlLbl.Font = Enum.Font.GothamBold
-						lvlLbl.TextSize = 8
-						lvlLbl.TextColor3 = (lum > 0.58) and THEME.Bg or THEME.Text
-						lvlLbl.TextStrokeColor3 = (lum > 0.58) and Color3.new(1, 1, 1) or Color3.new(0, 0, 0)
-						lvlLbl.TextStrokeTransparency = 0.55
-						lvlLbl.TextXAlignment = Enum.TextXAlignment.Left
-						lvlLbl.ZIndex = 5
-						lvlLbl.Parent = hex
-					end
-
-					if displayMutas and next(displayMutas) ~= nil then
-						local mutDot = Instance.new("Frame")
-						mutDot.Size = UDim2.fromOffset(4, 4)
-						mutDot.Position = UDim2.new(0.84, 0, 0.5, -2)
-						mutDot.BackgroundColor3 = THEME.Success
-						mutDot.BorderSizePixel = 0
-						mutDot.ZIndex = 5
-						mutDot.Parent = hex
-						corner(mutDot, 2)
-					end
-				end
-
-				hitbox.MouseEnter:Connect(function()
-					setHexColors(vis and fillCol or THEME.Hover, THEME.HoverEdge)
-					if isLocked then
-						hoverInfoLbl.Text = "[" .. key .. "] Locked slot"
-					elseif cellData then
-						hoverInfoLbl.Text = string.format("[%s] %s Lvl %d • %s • %s",
-							key, cellData.beeType, cellData.level, cellData.gifted and "Gifted" or "Norm", formatMutas(cellData.mutas))
-					else
-						hoverInfoLbl.Text = "[" .. key .. "] Empty slot"
-					end
-				end)
-
-				hitbox.MouseLeave:Connect(function()
-					setHexColors(fillCol, edgeCol)
-				end)
+				local slotKey = col .. ":" .. row
+				updateHexSlot(slotKey, isLocked, (not isLocked) and cellMap[slotKey] or nil)
 			end
 		end
 	end
@@ -1056,9 +1132,29 @@ function HiveBuilderWindow.Open(ctx)
 	corner(statusLbl, 4)
 
 	ctx.AutoHiveBuilder.OnStatusChanged = function(msg)
-		if statusLbl and statusLbl.Parent then statusLbl.Text = "Status: " .. msg end
-		renderHiveGrid()
-		refreshBeeList()
+		if statusLbl and statusLbl.Parent then
+			statusLbl.Text = "Status: " .. msg
+		end
+	end
+
+	ctx.AutoHiveBuilder.OnHiveChanged = function(col, row, beeType, gifted)
+		if not builderGui or not builderGui.Enabled then return end
+		local slotKey = tostring(col) .. ":" .. tostring(row)
+		local s = hexSlots[slotKey]
+		if s and beeType then
+			local prev = s.cellData
+			updateHexSlot(slotKey, false, {
+				col = col,
+				row = row,
+				beeType = beeType,
+				gifted = (gifted == true),
+				level = (prev and prev.level) or 1,
+				mutas = prev and prev.mutas or nil,
+			})
+		else
+			renderHiveGrid()
+		end
+		updateBeeCounters()
 	end
 
 	local startBtn = Instance.new("TextButton")
@@ -1089,18 +1185,34 @@ function HiveBuilderWindow.Open(ctx)
 
 	-- Live sync on manual egg hatch / royal jelly roll / reopen
 	local beePopup = ReplicatedStorage.Events:WaitForChild("BeePopup")
-	ctx.State.TrackConnection(beePopup.OnClientEvent:Connect(function()
-		task.wait(0.25)
-		if builderGui and builderGui.Enabled then
-			renderHiveGrid()
-			refreshBeeList()
+	ctx.State.TrackConnection(beePopup.OnClientEvent:Connect(function(newBee, newGifted, _, _, success, cCol, cRow)
+		if ctx.AutoHiveBuilder.Running or not builderGui or not builderGui.Enabled then return end
+		if success ~= false and newBee and cCol and cRow then
+			local clean = tostring(newBee):gsub("^%s*(.-)%s*$", "%1"):gsub("%s+Bee$", "")
+			local slotKey = tostring(cCol) .. ":" .. tostring(cRow)
+			local s = hexSlots[slotKey]
+			local prev = s and s.cellData
+			updateHexSlot(slotKey, false, {
+				col = tonumber(cCol),
+				row = tonumber(cRow),
+				beeType = clean,
+				gifted = (newGifted == true),
+				level = (prev and prev.level) or 1,
+				mutas = prev and prev.mutas or nil,
+			})
 		end
+		task.delay(0.25, function()
+			if builderGui and builderGui.Enabled and not ctx.AutoHiveBuilder.Running then
+				renderHiveGrid()
+				updateBeeCounters()
+			end
+		end)
 	end))
 
 	ctx.State.TrackConnection(gui:GetPropertyChangedSignal("Enabled"):Connect(function()
 		if gui.Enabled then
 			renderHiveGrid()
-			refreshBeeList()
+			updateBeeCounters()
 		end
 	end))
 
