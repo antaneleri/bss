@@ -8,6 +8,7 @@ local StatModifiers = require(ReplicatedStorage:WaitForChild("StatModifiers"))
 local HiveData = {}
 local beeDefs = {}
 local beeVisuals = {}
+local lastVisualScan = 0
 
 -- Load ONLY BeeTypes (exclude Beequips)
 do
@@ -166,37 +167,86 @@ function HiveData.GetAllBees()
 	return list
 end
 
-function HiveData.GetBeeFaceVisual(beeType)
-	local key = tostring(beeType):gsub("%s+Bee$", "")
-	if next(beeVisuals) == nil then
-		local sg = State.LocalPlayer.PlayerGui:FindFirstChild("ScreenGui")
-		local menus = sg and sg:FindFirstChild("Menus")
-		local bees = menus and menus:FindFirstChild("Bees", true)
-		local content = bees and bees:FindFirstChild("Content")
-		if content then
-			for _, btn in ipairs(content:GetDescendants()) do
-				if btn:IsA("ImageButton") and btn:FindFirstChild("Icon") then
-					local lbl = btn:FindFirstChildWhichIsA("TextLabel", true)
-					if lbl and lbl.Text ~= "" then
-						local bName = lbl.Text:gsub("%s+Bee$", "")
-						beeVisuals[bName] = {
-							image = btn.Icon.Image,
-							imageColor = btn.Icon.ImageColor3,
-							bgColor = btn.BackgroundColor3,
-						}
+local function findBeesContent()
+	local sg = State.LocalPlayer.PlayerGui:FindFirstChild("ScreenGui")
+	local menus = sg and sg:FindFirstChild("Menus")
+	if not menus then return nil end
+
+	local candidates = {}
+	local childrenFolder = menus:FindFirstChild("Children")
+	if childrenFolder and childrenFolder:FindFirstChild("Bees") then
+		table.insert(candidates, childrenFolder.Bees)
+	end
+	if menus:FindFirstChild("Bees") then
+		table.insert(candidates, menus.Bees)
+	end
+	for _, d in ipairs(menus:GetDescendants()) do
+		if d.Name == "Bees" then
+			table.insert(candidates, d)
+		end
+	end
+
+	for _, beesObj in ipairs(candidates) do
+		local content = beesObj:FindFirstChild("Content")
+		if content and #content:GetChildren() > 0 then
+			return content
+		end
+	end
+	return nil
+end
+
+local function scanBeeVisuals()
+	lastVisualScan = os.clock()
+	local content = findBeesContent()
+	if not content then return end
+
+	for _, btn in ipairs(content:GetDescendants()) do
+		if btn:IsA("GuiButton") then
+			local icon = btn:FindFirstChild("Icon", true)
+			if icon and (icon:IsA("ImageLabel") or icon:IsA("ImageButton")) and icon.Image ~= "" then
+				local matchedName = nil
+				for _, d in ipairs(btn:GetDescendants()) do
+					if d:IsA("TextLabel") and d.Text ~= "" then
+						local clean = d.Text:gsub("^%s*(.-)%s*$", "%1")
+						if clean:match("Bee$") then
+							matchedName = clean:gsub("%s+Bee$", "")
+							break
+						elseif not clean:match("^%d+$") and not matchedName then
+							matchedName = clean
+						end
 					end
+				end
+
+				if matchedName and matchedName ~= "" then
+					beeVisuals[matchedName] = {
+						image = icon.Image,
+						imageColor = icon.ImageColor3,
+						bgColor = btn.BackgroundColor3,
+					}
 				end
 			end
 		end
+	end
+end
+
+function HiveData.GetBeeFaceVisual(beeType)
+	local key = tostring(beeType):gsub("^%s*(.-)%s*$", "%1"):gsub("%s+Bee$", "")
+	if not beeVisuals[key] and (os.clock() - lastVisualScan) > 1.0 then
+		scanBeeVisuals()
 	end
 
 	if beeVisuals[key] then
 		return beeVisuals[key]
 	end
+
+	local def = beeDefs[key] or beeDefs[key .. " Bee"]
+	local fallbackBg = (def and (def.BodyColor or def.Color)) or Color3.fromRGB(36, 40, 50)
+	local fallbackFace = (def and def.FaceColor) or Color3.new(1, 1, 1)
+
 	return {
 		image = HiveData.GetBeeFaceIcon(key, false),
-		imageColor = Color3.new(1, 1, 1),
-		bgColor = Color3.fromRGB(36, 40, 50),
+		imageColor = typeof(fallbackFace) == "Color3" and fallbackFace or Color3.new(1, 1, 1),
+		bgColor = typeof(fallbackBg) == "Color3" and fallbackBg or Color3.fromRGB(36, 40, 50),
 	}
 end
 
