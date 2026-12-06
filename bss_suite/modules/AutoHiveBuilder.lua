@@ -157,7 +157,7 @@ local function computeJellySettings(remNormal, remGifted, cfg)
 		RollToMythic = false,
 		RollToGifted = false,
 		RollToMutation = false,
-		RollToBeeType = "",
+		RollToBeeType = false,
 		RollToBeeTypeIgnoreHigher = false,
 	}
 
@@ -197,38 +197,42 @@ local function computeJellySettings(remNormal, remGifted, cfg)
 		return base, true, nil
 	end
 
-	-- 2. Smart Roll
-	if not cfg.SmartRoll then
-		return base, false, nil
-	end
-
 	local minProtRank = getMinProtectedRarityRank(cfg)
 
+	-- 2. Free Roll (strictly respects FreeUntil = None/Legendary/Mythic + RequireGifted)
 	if cfg.FreeRollMode then
 		local untilMode = cfg.FreeRollUntil or "None"
 		local reqGifted = (cfg.FreeRollRequireGifted == true)
-		local protectGifted = (cfg.KeepFirstGifted == true) or (next(cfg.KeepGiftedDupes or {}) ~= nil)
 
-		-- Do not let server Auto-Jelly skip protected Common/Rare/Epic bees
+		if untilMode == "None" then
+			if reqGifted and minProtRank >= 4 then
+				base.RollToGifted = true
+				return base, true, nil
+			end
+			return base, false, nil
+		end
+
 		if minProtRank <= 3 then
 			return base, false, nil
 		end
 
-		local untilRank = (untilMode == "Mythic" and 5) or (untilMode == "Legendary" and 4) or 6
+		local untilRank = (untilMode == "Mythic") and 5 or 4
 		local effRank = math.min(untilRank, minProtRank)
-
 		if effRank == 4 then
 			base.RollToLegendary = true
 		elseif effRank == 5 then
 			base.RollToMythic = true
 		end
-
-		if protectGifted or (reqGifted and untilMode == "None") then
+		-- Note: on BSS servers RollToLegendary + RollToGifted acts as AND (Gifted Legendary+)
+		if reqGifted then
 			base.RollToGifted = true
 		end
+		return base, true, nil
+	end
 
-		local isAuto = base.RollToLegendary or base.RollToMythic or base.RollToGifted
-		return base, isAuto, nil
+	-- 3. Smart Roll (Target Build)
+	if not cfg.SmartRoll then
+		return base, false, nil
 	end
 
 	local hasNormalNeed, minNormalRank = false, 6
@@ -267,21 +271,22 @@ local function computeJellySettings(remNormal, remGifted, cfg)
 			return base, true, nil
 		end
 	elseif hasGiftedNeed then
-		if minGiftedRank >= 5 and minProtRank >= 5 then
-			base.RollToMythic = true
-			return base, true, nil
-		elseif minProtRank <= 3 then
+		if minProtRank <= 3 then
 			return base, false, nil
-		elseif minProtRank == 4 then
+		elseif minGiftedRank >= 5 then
+			base.RollToMythic = true
+			base.RollToGifted = (minProtRank > 5)
+			return base, true, nil
+		elseif minGiftedRank == 4 then
 			base.RollToLegendary = true
-			base.RollToGifted = (minGiftedRank < 4)
+			base.RollToGifted = (minProtRank > 4)
 			return base, true, nil
 		else
-			base.RollToGifted = true
-			if minProtRank == 5 then
-				base.RollToMythic = true
+			if minProtRank >= 6 then
+				base.RollToGifted = true
+				return base, true, nil
 			end
-			return base, true, nil
+			return base, false, nil
 		end
 	end
 
@@ -461,7 +466,7 @@ end
 local function useItemOnCell(col, row, itemName, liveStats)
 	local gotBee, gotGifted, done = nil, false, false
 	local conn
-	conn = BeePopupEvent.OnClientEvent:Connect(function(newBee, newGifted, _, _, success, cCol, cRow)
+	conn = BeePopupEvent.OnClientEvent:Connect(function(newBee, _, _, newGifted, success, cCol, cRow)
 		if tonumber(cCol) == col and tonumber(cRow) == row then
 			if success ~= false and newBee then
 				gotBee = cleanBeeName(newBee)
@@ -628,7 +633,7 @@ function AutoHiveBuilder.Start()
 				local wantNormal = (remNormal[newBee] or 0) > 0
 				local giftedCounts = getGiftedCounts(HiveData.GetHiveSnapshot(liveStats).bees)
 				local protectedHit = isProtected(newBee, newGifted, giftedCounts)
-				local fastTarget = (cfg.FastRoll and jellyDesired and jellyDesired.RollToBeeType ~= "") and jellyDesired.RollToBeeType or nil
+				local fastTarget = (cfg.FastRoll and jellyDesired and type(jellyDesired.RollToBeeType) == "string" and jellyDesired.RollToBeeType ~= "") and jellyDesired.RollToBeeType or nil
 				local fastHit = fastTarget and (newBee == fastTarget)
 
 				if cfg.FreeRollMode then
