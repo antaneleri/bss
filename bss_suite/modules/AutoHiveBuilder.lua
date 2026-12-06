@@ -186,34 +186,7 @@ local function buildPlan(snap)
 	return remaining, nil, totalNeeded, missingEventBee
 end
 
-local function syncCellInCache(col, row, expectedBee, expectedGifted)
-	local xKey, yKey = "x" .. tostring(col), "y" .. tostring(row)
-	local deadline = os.clock() + 0.25
-
-	if expectedBee then
-		while os.clock() < deadline do
-			local st = State.GetStats()
-			local cell = st and st.Honeycomb and st.Honeycomb[xKey] and st.Honeycomb[xKey][yKey]
-			if cell then
-				local cType = cleanBeeName(cell.Type or cell.Bee)
-				local cGifted = (cell.Gifted == true)
-				if not cGifted and type(cell.Traits) == "table" then
-					for _, tr in pairs(cell.Traits) do
-						if tr == "Gifted" then cGifted = true break end
-					end
-				end
-				if cType == expectedBee and cGifted == expectedGifted then
-					return
-				end
-			end
-			task.wait(0.04)
-		end
-	end
-
-	State.RefreshStats()
-end
-
-local function useItemOnCell(col, row, itemName)
+local function useItemOnCell(col, row, itemName, liveStats)
 	local gotBee, gotGifted, done = nil, false, false
 	local conn
 	conn = BeePopupEvent.OnClientEvent:Connect(function(newBee, newGifted, _, _, success, cCol, cRow)
@@ -236,10 +209,18 @@ local function useItemOnCell(col, row, itemName)
 	end
 	if conn then conn:Disconnect() end
 
-	if ok then
-		syncCellInCache(col, row, gotBee, gotGifted)
+	if ok and gotBee then
+		State.PatchCell(col, row, gotBee, gotGifted)
+		if liveStats and liveStats.Eggs and liveStats.Eggs[itemName] then
+			liveStats.Eggs[itemName] = math.max(0, liveStats.Eggs[itemName] - 1)
+		end
 		if AutoHiveBuilder.OnHiveChanged then
 			pcall(AutoHiveBuilder.OnHiveChanged, col, row, gotBee, gotGifted)
+		end
+	elseif ok then
+		State.RefreshStats()
+		if AutoHiveBuilder.OnHiveChanged then
+			pcall(AutoHiveBuilder.OnHiveChanged, col, row, nil, false)
 		end
 	end
 	return gotBee, gotGifted
@@ -257,10 +238,12 @@ function AutoHiveBuilder.Start()
 			return
 		end
 
+		setStatus("Syncing stats...")
+		local liveStats = State.RefreshStats()
 		local cfg = Config.AutoHiveBuilder
+
 		while AutoHiveBuilder.Running do
-			local stats = State.GetStats()
-			local snap = HiveData.GetHiveSnapshot()
+			local snap = HiveData.GetHiveSnapshot(liveStats)
 			applyMilestonesIfReady(snap)
 
 			local remaining, targetCell, totalNeeded, missingEventBee = buildPlan(snap)
@@ -276,10 +259,10 @@ function AutoHiveBuilder.Start()
 			-- If missing an Event bee, hatch via "<Name> Bee Egg"
 			if missingEventBee then
 				local eventEgg = missingEventBee .. " Bee Egg"
-				local hasEgg = (stats.Eggs and stats.Eggs[eventEgg] or 0) > 0
+				local hasEgg = (liveStats.Eggs and liveStats.Eggs[eventEgg] or 0) > 0
 				if hasEgg then
 					setStatus("Hatching " .. eventEgg .. "...")
-					useItemOnCell(targetCell.col, targetCell.row, eventEgg)
+					useItemOnCell(targetCell.col, targetCell.row, eventEgg, liveStats)
 					task.wait(0.3)
 					continue
 				else
@@ -290,9 +273,9 @@ function AutoHiveBuilder.Start()
 
 			-- Empty slot must hatch a Basic egg before rolling jelly
 			if not targetCell.beeType then
-				if (stats.Eggs and stats.Eggs.Basic or 0) > 0 then
+				if (liveStats.Eggs and liveStats.Eggs.Basic or 0) > 0 then
 					setStatus(string.format("Hatching Basic in [x%d:y%d]", targetCell.col, targetCell.row))
-					useItemOnCell(targetCell.col, targetCell.row, "Basic")
+					useItemOnCell(targetCell.col, targetCell.row, "Basic", liveStats)
 					task.wait(0.3)
 					continue
 				else
@@ -302,16 +285,19 @@ function AutoHiveBuilder.Start()
 			end
 
 			local eggType = cfg.EggType or "RoyalJelly"
-			if (stats.Eggs and stats.Eggs[eggType] or 0) <= 0 then
+			if (liveStats.Eggs and liveStats.Eggs[eggType] or 0) <= 0 then
 				setStatus("Out of " .. eggType)
 				break
 			end
 
 			setStatus(string.format("Rolling [x%d:y%d] (%d left)...", targetCell.col, targetCell.row, totalNeeded))
-			local newBee, newGifted = useItemOnCell(targetCell.col, targetCell.row, eggType)
-			if newBee then
+			local newBee, newGifted = useItemOnCell(targetCell.col, targetCell.row, eggType, liveStats)
+			if not newBee then
+				liveStats = State.RefreshStats()
+				task.wait(0.25)
+			else
 				local req = remaining[newBee]
-				local giftedCounts = getGiftedCounts(HiveData.GetHiveSnapshot().bees)
+				local giftedCounts = getGiftedCounts(HiveData.GetHiveSnapshot(liveStats).bees)
 				if req and req.count > 0 and (not req.gifted or newGifted) then
 					setStatus(string.format("Got %s at [x%d:y%d]!", newBee, targetCell.col, targetCell.row))
 				elseif isProtected(newBee, newGifted, giftedCounts) then
