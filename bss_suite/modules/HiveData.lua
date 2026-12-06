@@ -129,26 +129,15 @@ function HiveData.GetHiveSnapshot()
 	}
 end
 
-function HiveData.GetBeeRenderIcon(beeType, gifted)
-	local s = tostring(beeType)
-	local def = beeDefs[s] or beeDefs[s:gsub(" Bee$", "")] or beeDefs[s .. " Bee"]
-	if not def then return "" end
-	if gifted then
-		local g = def.GiftedThumbnail or def.ThumbnailGifted or def.GiftedIcon
-		if g and tostring(g) ~= "" then return tostring(g) end
-	end
-	return tostring(def.Thumbnail or def.Icon or def.Image or def.Face or "")
-end
-
 function HiveData.GetBeeFaceIcon(beeType, gifted)
 	local s = tostring(beeType)
 	local def = beeDefs[s] or beeDefs[s:gsub(" Bee$", "")] or beeDefs[s .. " Bee"]
 	if not def then return "" end
 	if gifted then
-		local g = def.GiftedFace or def.GiftedIcon or def.IconGifted or def.GiftedThumbnail
+		local g = def.GiftedFaceTexture or def.GiftedFace or def.FaceTexture
 		if g and tostring(g) ~= "" then return tostring(g) end
 	end
-	return tostring(def.Face or def.Icon or def.Image or def.Thumbnail or "")
+	return tostring(def.FaceTexture or def.Face or def.Icon or def.Thumbnail or "")
 end
 
 HiveData.GetBeeIcon = HiveData.GetBeeFaceIcon
@@ -162,8 +151,8 @@ function HiveData.GetAllBees()
 			table.insert(list, {
 				name = name,
 				rarity = tostring(def.Rarity),
-				icon = HiveData.GetBeeRenderIcon(name, false),
-				giftedIcon = HiveData.GetBeeRenderIcon(name, true),
+				icon = HiveData.GetBeeFaceIcon(name, false),
+				giftedIcon = HiveData.GetBeeFaceIcon(name, true),
 			})
 		end
 	end
