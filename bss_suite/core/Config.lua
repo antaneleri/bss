@@ -19,6 +19,9 @@ return {
 		FastRollBee = "Auto",       -- "Auto" or specific bee name (e.g. "Fire")
 		FastRollStopHigher = true,  -- true -> PlayerSettings RollToBeeTypeIgnoreHigher = false
 		FastRollStopRarity = "Auto",-- "Auto", "Epic", "Legendary", "Mythic"
+		FreeRollUntil = "None",     -- "None", "Legendary", "Mythic"
+		FreeRollRequireGifted = false,
+		HasCustomTargets = false,
 		-- Target counts: { ["Precise"] = { normal = 10, gifted = 0 }, ... }
 		TargetBees = {},
 		-- Milestone rules when hive reaches N bees: { { atBees = 26, action = "Replace", fromBee = "Basic", fromGifted = false, toBee = "Precise", toGifted = false }, ... }
