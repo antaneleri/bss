@@ -1081,6 +1081,30 @@ function HiveBuilderWindow.Open(ctx)
 		end
 	end
 
+	local function addRightToggle(label, getter, setter, activeColor)
+		local b = Instance.new("TextButton")
+		b.Size = UDim2.new(1, 0, 0, 24)
+		b.LayoutOrder = nextROrder()
+		b.BorderSizePixel = 0
+		b.Font = Enum.Font.GothamMedium
+		b.TextSize = 10
+		b.TextColor3 = THEME.Text
+		b.Parent = rightPanel
+		corner(b, 5)
+		local function refreshBtn()
+			local on = getter() == true
+			b.BackgroundColor3 = on and (activeColor or THEME.Success) or THEME.Card
+			b.Text = label .. ": " .. (on and "ON" or "OFF")
+		end
+		refreshBtn()
+		b.MouseButton1Click:Connect(function()
+			setter(not (getter() == true))
+			refreshBtn()
+			ctx.ConfigManager.ScheduleAutoSave()
+		end)
+		return b
+	end
+
 	local jellyBtn = Instance.new("TextButton")
 	jellyBtn.Size = UDim2.new(1, 0, 0, 26)
 	jellyBtn.LayoutOrder = nextROrder()
@@ -1095,6 +1119,116 @@ function HiveBuilderWindow.Open(ctx)
 	jellyBtn.MouseButton1Click:Connect(function()
 		cfg.EggType = (cfg.EggType == "RoyalJelly") and "StarJelly" or "RoyalJelly"
 		jellyBtn.Text = "Roll: " .. cfg.EggType
+		ctx.ConfigManager.ScheduleAutoSave()
+	end)
+
+	addRightToggle("Smart Roll (Auto-Jelly)", function() return cfg.SmartRoll ~= false end, function(v) cfg.SmartRoll = v end)
+	addRightToggle("Free Roll (No Targets)", function() return cfg.FreeRollMode == true end, function(v) cfg.FreeRollMode = v end, THEME.Accent)
+	addRightToggle("Fast Roll (Until Bee)", function() return cfg.FastRoll == true end, function(v) cfg.FastRoll = v end, THEME.Accent)
+
+	-- Fast Roll Bee picker
+	local fastBeeOpts = { "Auto" }
+	for _, b in ipairs(allBees) do
+		if b.rarity ~= "Event" then
+			table.insert(fastBeeOpts, b.name)
+		end
+	end
+	local fastBeeOpen = false
+	local fastBeeWrap = Instance.new("Frame")
+	fastBeeWrap.Size = UDim2.new(1, 0, 0, 24)
+	fastBeeWrap.LayoutOrder = nextROrder()
+	fastBeeWrap.BackgroundTransparency = 1
+	fastBeeWrap.ClipsDescendants = true
+	fastBeeWrap.Parent = rightPanel
+
+	local fastBeeHdr = Instance.new("TextButton")
+	fastBeeHdr.Size = UDim2.new(1, 0, 0, 24)
+	fastBeeHdr.BackgroundColor3 = THEME.Card
+	fastBeeHdr.BorderSizePixel = 0
+	fastBeeHdr.Text = "Fast Bee: " .. (cfg.FastRollBee or "Auto") .. "  v"
+	fastBeeHdr.Font = Enum.Font.GothamMedium
+	fastBeeHdr.TextSize = 10
+	fastBeeHdr.TextColor3 = THEME.Text
+	fastBeeHdr.Parent = fastBeeWrap
+	corner(fastBeeHdr, 5)
+
+	local fbListH = math.min(#fastBeeOpts * 22 + 4, 130)
+	local fastBeeScroll = Instance.new("ScrollingFrame")
+	fastBeeScroll.Size = UDim2.new(1, 0, 0, fbListH)
+	fastBeeScroll.Position = UDim2.new(0, 0, 0, 26)
+	fastBeeScroll.BackgroundColor3 = THEME.Input
+	fastBeeScroll.BorderSizePixel = 0
+	fastBeeScroll.ScrollBarThickness = 3
+	fastBeeScroll.CanvasSize = UDim2.new(0, 0, 0, #fastBeeOpts * 22 + 4)
+	fastBeeScroll.Visible = false
+	fastBeeScroll.Parent = fastBeeWrap
+	corner(fastBeeScroll, 5)
+
+	local fbLayout = Instance.new("UIListLayout")
+	fbLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	fbLayout.Padding = UDim.new(0, 2)
+	fbLayout.Parent = fastBeeScroll
+
+	fastBeeHdr.MouseButton1Click:Connect(function()
+		fastBeeOpen = not fastBeeOpen
+		fastBeeScroll.Visible = fastBeeOpen
+		fastBeeHdr.Text = "Fast Bee: " .. (cfg.FastRollBee or "Auto") .. (fastBeeOpen and "  ^" or "  v")
+		fastBeeWrap.Size = fastBeeOpen and UDim2.new(1, 0, 0, 28 + fbListH) or UDim2.new(1, 0, 0, 24)
+	end)
+
+	for i, optName in ipairs(fastBeeOpts) do
+		local fbBtn = Instance.new("TextButton")
+		fbBtn.Size = UDim2.new(1, -4, 0, 20)
+		fbBtn.LayoutOrder = i
+		fbBtn.BackgroundColor3 = ((cfg.FastRollBee or "Auto") == optName) and THEME.Hover or THEME.Card
+		fbBtn.BorderSizePixel = 0
+		fbBtn.Text = optName
+		fbBtn.Font = Enum.Font.Gotham
+		fbBtn.TextSize = 10
+		fbBtn.TextColor3 = THEME.Text
+		fbBtn.Parent = fastBeeScroll
+		corner(fbBtn, 4)
+		fbBtn.MouseButton1Click:Connect(function()
+			cfg.FastRollBee = optName
+			fastBeeOpen = false
+			fastBeeScroll.Visible = false
+			fastBeeWrap.Size = UDim2.new(1, 0, 0, 24)
+			fastBeeHdr.Text = "Fast Bee: " .. optName .. "  v"
+			for _, ch in ipairs(fastBeeScroll:GetChildren()) do
+				if ch:IsA("TextButton") then
+					ch.BackgroundColor3 = (ch.Text == optName) and THEME.Hover or THEME.Card
+				end
+			end
+			ctx.ConfigManager.ScheduleAutoSave()
+		end)
+	end
+
+	addRightToggle("Stop for Higher Rarity", function() return cfg.FastRollStopHigher ~= false end, function(v) cfg.FastRollStopHigher = v end)
+
+	local rarityCycle = { "Auto", "Epic", "Legendary", "Mythic" }
+	local stopRarBtn = Instance.new("TextButton")
+	stopRarBtn.Size = UDim2.new(1, 0, 0, 24)
+	stopRarBtn.LayoutOrder = nextROrder()
+	stopRarBtn.BackgroundColor3 = THEME.Card
+	stopRarBtn.BorderSizePixel = 0
+	stopRarBtn.Font = Enum.Font.GothamMedium
+	stopRarBtn.TextSize = 10
+	stopRarBtn.TextColor3 = THEME.Accent
+	stopRarBtn.Parent = rightPanel
+	corner(stopRarBtn, 5)
+	local function refreshStopRarText()
+		local r = cfg.FastRollStopRarity or "Auto"
+		stopRarBtn.Text = "Stop Rarity: " .. (r == "Auto" and "Auto" or (r .. "+"))
+	end
+	refreshStopRarText()
+	stopRarBtn.MouseButton1Click:Connect(function()
+		local cur = cfg.FastRollStopRarity or "Auto"
+		local nextIdx = 1
+		for idx, val in ipairs(rarityCycle) do
+			if val == cur then nextIdx = (idx % #rarityCycle) + 1 break end
+		end
+		cfg.FastRollStopRarity = rarityCycle[nextIdx]
+		refreshStopRarText()
 		ctx.ConfigManager.ScheduleAutoSave()
 	end)
 
@@ -1146,18 +1280,47 @@ function HiveBuilderWindow.Open(ctx)
 
 	local function refreshSacLabel()
 		if #cfg.SacrificePriority == 0 then
-			sacListLbl.Text = "Empty (pick bee + Gifted mode on left)"
-		else
-			local p = {}
-			for i, entry in ipairs(cfg.SacrificePriority) do
-				local b = type(entry) == "table" and entry.bee or tostring(entry)
-				local g = type(entry) == "table" and entry.gifted and "(G)" or ""
-				table.insert(p, i .. "." .. b .. g)
-			end
-			sacListLbl.Text = table.concat(p, " > ")
+			sacListLbl.Text = "Empty (pick bee + mode on left)"
+			return
 		end
+		-- Group consecutive identical entries as "Bee(G) xN" for compact display
+		local groups = {}
+		for _, entry in ipairs(cfg.SacrificePriority) do
+			local b = type(entry) == "table" and entry.bee or tostring(entry)
+			local g = type(entry) == "table" and (entry.gifted == true) or false
+			local last = groups[#groups]
+			if last and last.bee == b and last.gifted == g then
+				last.cnt = last.cnt + 1
+			else
+				table.insert(groups, { bee = b, gifted = g, cnt = 1 })
+			end
+		end
+		local parts = {}
+		for _, grp in ipairs(groups) do
+			local tag = grp.bee .. (grp.gifted and "(G)" or "") .. (grp.cnt > 1 and (" x" .. grp.cnt) or "")
+			table.insert(parts, tag)
+		end
+		sacListLbl.Text = table.concat(parts, " > ")
 	end
 	refreshSacLabel()
+	ctx.AutoHiveBuilder.OnSacrificeChanged = refreshSacLabel
+
+	local function getOwnedAndSacCounts(beeName, isGifted)
+		snap = ctx.HiveData.GetHiveSnapshot()
+		local owned = 0
+		for _, cell in ipairs(snap.bees) do
+			if cell.beeType == beeName and cell.gifted == isGifted then
+				owned = owned + 1
+			end
+		end
+		local inSac = 0
+		for _, ex in ipairs(cfg.SacrificePriority) do
+			if type(ex) == "table" and ex.bee == beeName and (ex.gifted == true) == isGifted then
+				inSac = inSac + 1
+			end
+		end
+		return owned, inSac
+	end
 
 	local sacRow = Instance.new("Frame")
 	sacRow.Size = UDim2.new(1, 0, 0, 24)
@@ -1166,7 +1329,7 @@ function HiveBuilderWindow.Open(ctx)
 	sacRow.Parent = rightPanel
 
 	local addSacBtn = Instance.new("TextButton")
-	addSacBtn.Size = UDim2.new(0.49, 0, 1, 0)
+	addSacBtn.Size = UDim2.new(0.32, 0, 1, 0)
 	addSacBtn.BackgroundColor3 = THEME.Card
 	addSacBtn.BorderSizePixel = 0
 	addSacBtn.Text = "+ Add"
@@ -1176,10 +1339,48 @@ function HiveBuilderWindow.Open(ctx)
 	addSacBtn.Parent = sacRow
 	corner(addSacBtn, 4)
 	addSacBtn.MouseButton1Click:Connect(function()
-		for _, ex in ipairs(cfg.SacrificePriority) do
-			if type(ex) == "table" and ex.bee == brushBee and ex.gifted == brushGifted then return end
-		end
+		local owned, inSac = getOwnedAndSacCounts(brushBee, brushGifted)
+		if inSac >= owned then return end
 		table.insert(cfg.SacrificePriority, { bee = brushBee, gifted = brushGifted })
+		refreshSacLabel()
+		ctx.ConfigManager.ScheduleAutoSave()
+	end)
+
+	local addAllSacBtn = Instance.new("TextButton")
+	addAllSacBtn.Size = UDim2.new(0.32, 0, 1, 0)
+	addAllSacBtn.Position = UDim2.new(0.34, 0, 0, 0)
+	addAllSacBtn.BackgroundColor3 = THEME.Card
+	addAllSacBtn.BorderSizePixel = 0
+	addAllSacBtn.Text = "+ All"
+	addAllSacBtn.Font = Enum.Font.GothamMedium
+	addAllSacBtn.TextSize = 10
+	addAllSacBtn.TextColor3 = THEME.Accent
+	addAllSacBtn.Parent = sacRow
+	corner(addAllSacBtn, 4)
+	addAllSacBtn.MouseButton1Click:Connect(function()
+		local owned, inSac = getOwnedAndSacCounts(brushBee, brushGifted)
+		local toAdd = owned - inSac
+		if toAdd <= 0 then return end
+		for _ = 1, toAdd do
+			table.insert(cfg.SacrificePriority, { bee = brushBee, gifted = brushGifted })
+		end
+		refreshSacLabel()
+		ctx.ConfigManager.ScheduleAutoSave()
+	end)
+
+	local clrSacBtn = Instance.new("TextButton")
+	clrSacBtn.Size = UDim2.new(0.32, 0, 1, 0)
+	clrSacBtn.Position = UDim2.new(0.68, 0, 0, 0)
+	clrSacBtn.BackgroundColor3 = THEME.Card
+	clrSacBtn.BorderSizePixel = 0
+	clrSacBtn.Text = "Clear"
+	clrSacBtn.Font = Enum.Font.GothamMedium
+	clrSacBtn.TextSize = 10
+	clrSacBtn.TextColor3 = THEME.Danger
+	clrSacBtn.Parent = sacRow
+	corner(clrSacBtn, 4)
+	clrSacBtn.MouseButton1Click:Connect(function()
+		table.clear(cfg.SacrificePriority)
 		refreshSacLabel()
 		ctx.ConfigManager.ScheduleAutoSave()
 	end)
@@ -1337,6 +1538,10 @@ function HiveBuilderWindow.Open(ctx)
 		task.spawn(function()
 			ctx.State.RefreshStats()
 			if builderGui and builderGui.Enabled and not ctx.AutoHiveBuilder.Running then
+				snap = ctx.HiveData.GetHiveSnapshot()
+				if next(cfg.TargetBees) == nil and #snap.bees > 0 then
+					syncTargetsFromHive(snap)
+				end
 				renderHiveGrid()
 				updateBeeCounters()
 			end
