@@ -29,6 +29,9 @@ local THEME = {
 	Danger   = Color3.fromRGB(184, 96, 98),
 }
 
+local HEX_GIFTED_ASSET = "rbxassetid://87109410430117"
+local HEX_NORMAL_ASSET = "rbxassetid://85733586417558"
+
 local function corner(p, r)
 	local c = Instance.new("UICorner")
 	c.CornerRadius = UDim.new(0, r or 6)
@@ -60,8 +63,8 @@ local function formatMutas(m)
 	return table.concat(p, ", ")
 end
 
--- Sharp flat-top regular hexagon with top border overlay to mask overflowing face corners
-local function createHexCell(parent, cx, cy, hexH, fillColor, edgeColor, wallColor)
+-- Flat-top hexagon cell using pre-rendered Figma frame assets (100 x 86.6)
+local function createHexCell(parent, cx, cy, hexH, fillColor)
 	local outerW = math.ceil(hexH * 1.1547)
 	local container = Instance.new("Frame")
 	container.Size = UDim2.fromOffset(outerW, hexH)
@@ -70,38 +73,10 @@ local function createHexCell(parent, cx, cy, hexH, fillColor, edgeColor, wallCol
 	container.BackgroundTransparency = 1
 	container.Parent = parent
 
-	local wallRects, midRects, innerRects, wallMasks, edgeStrips = {}, {}, {}, {}, {}
-	local wallThick = 2
-	local border = 2
-	local wallS = math.floor(hexH / 1.73205)
-	local midH = hexH - wallThick * 2
-	local midS = math.floor(midH / 1.73205)
-	local innerH = midH - border * 2
+	local innerRects = {}
+	local innerH = hexH - 4
 	local innerS = math.floor(innerH / 1.73205)
-
 	for _, angle in ipairs({ 0, 60, -60 }) do
-		local w = Instance.new("Frame")
-		w.Size = UDim2.fromOffset(wallS, hexH)
-		w.Position = UDim2.fromScale(0.5, 0.5)
-		w.AnchorPoint = Vector2.new(0.5, 0.5)
-		w.Rotation = angle
-		w.BackgroundColor3 = wallColor
-		w.BorderSizePixel = 0
-		w.ZIndex = 1
-		w.Parent = container
-		table.insert(wallRects, w)
-
-		local m = Instance.new("Frame")
-		m.Size = UDim2.fromOffset(midS, midH)
-		m.Position = UDim2.fromScale(0.5, 0.5)
-		m.AnchorPoint = Vector2.new(0.5, 0.5)
-		m.Rotation = angle
-		m.BackgroundColor3 = edgeColor
-		m.BorderSizePixel = 0
-		m.ZIndex = 2
-		m.Parent = container
-		table.insert(midRects, m)
-
 		local inn = Instance.new("Frame")
 		inn.Size = UDim2.fromOffset(innerS, innerH)
 		inn.Position = UDim2.fromScale(0.5, 0.5)
@@ -109,76 +84,35 @@ local function createHexCell(parent, cx, cy, hexH, fillColor, edgeColor, wallCol
 		inn.Rotation = angle
 		inn.BackgroundColor3 = fillColor
 		inn.BorderSizePixel = 0
-		inn.ZIndex = 3
+		inn.ZIndex = 1
 		inn.Parent = container
 		table.insert(innerRects, inn)
 	end
 
-	-- Outer honeycomb-wall mask clips square face corners cleanly inside the cell wall
-	local rm = (hexH - wallThick) * 0.5
-	local rmx, rmy = rm * 0.866025, rm * 0.5
-	for _, md in ipairs({
-		{ 0, -rm, 0 },
-		{ 0, rm, 0 },
-		{ rmx, -rmy, 60 },
-		{ -rmx, rmy, 60 },
-		{ rmx, rmy, -60 },
-		{ -rmx, -rmy, -60 },
-	}) do
-		local mask = Instance.new("Frame")
-		mask.Size = UDim2.fromOffset(16, 3)
-		mask.Position = UDim2.new(0.5, math.round(md[1]), 0.5, math.round(md[2]))
-		mask.AnchorPoint = Vector2.new(0.5, 0.5)
-		mask.Rotation = md[3]
-		mask.BackgroundColor3 = wallColor
-		mask.BorderSizePixel = 0
-		mask.ZIndex = 5
-		mask.Parent = container
-		table.insert(wallMasks, mask)
-	end
-
-	-- Inner highlight strips stay strictly inside the hex vertices (width 18 < 18.48)
-	local r = (midH - border) * 0.5
-	local rx, ry = r * 0.866025, r * 0.5
-	local stripW = math.floor(midH / 1.73205) - 1
-	for _, sd in ipairs({
-		{ 0, -r, 0 },
-		{ 0, r, 0 },
-		{ rx, -ry, 60 },
-		{ -rx, ry, 60 },
-		{ rx, ry, -60 },
-		{ -rx, -ry, -60 },
-	}) do
-		local strip = Instance.new("Frame")
-		strip.Size = UDim2.fromOffset(stripW, border)
-		strip.Position = UDim2.new(0.5, math.round(sd[1]), 0.5, math.round(sd[2]))
-		strip.AnchorPoint = Vector2.new(0.5, 0.5)
-		strip.Rotation = sd[3]
-		strip.BackgroundColor3 = edgeColor
-		strip.BorderSizePixel = 0
-		strip.ZIndex = 6
-		strip.Parent = container
-		table.insert(edgeStrips, strip)
-	end
+	local hexFrameImg = Instance.new("ImageLabel")
+	hexFrameImg.Size = UDim2.fromScale(1, 1)
+	hexFrameImg.BackgroundTransparency = 1
+	hexFrameImg.ScaleType = Enum.ScaleType.Stretch
+	hexFrameImg.Image = HEX_NORMAL_ASSET
+	hexFrameImg.ImageColor3 = Color3.new(1, 1, 1)
+	hexFrameImg.ZIndex = 3
+	hexFrameImg.Parent = container
 
 	local hitbox = Instance.new("TextButton")
 	hitbox.Size = UDim2.fromScale(1, 1)
 	hitbox.BackgroundTransparency = 1
 	hitbox.Text = ""
-	hitbox.ZIndex = 8
+	hitbox.ZIndex = 6
 	hitbox.Parent = container
 
-	local function setColors(newFill, newEdge, newWall)
+	local function setVisual(newFill, assetId, imgColor, imgTrans)
 		for _, f in ipairs(innerRects) do f.BackgroundColor3 = newFill end
-		for _, m in ipairs(midRects) do m.BackgroundColor3 = newEdge end
-		for _, s in ipairs(edgeStrips) do s.BackgroundColor3 = newEdge end
-		if newWall then
-			for _, w in ipairs(wallRects) do w.BackgroundColor3 = newWall end
-			for _, wm in ipairs(wallMasks) do wm.BackgroundColor3 = newWall end
-		end
+		hexFrameImg.Image = assetId or HEX_NORMAL_ASSET
+		hexFrameImg.ImageColor3 = imgColor or Color3.new(1, 1, 1)
+		hexFrameImg.ImageTransparency = imgTrans or 0
 	end
 
-	return container, hitbox, setColors
+	return container, hitbox, setVisual
 end
 
 function HiveBuilderWindow.Open(ctx)
@@ -896,24 +830,30 @@ function HiveBuilderWindow.Open(ctx)
 		local displayMutas = cellData and cellData.mutas or nil
 
 		local vis = displayBee and ctx.HiveData.GetBeeFaceVisual(displayBee, displayGifted) or nil
-		local fillCol, edgeCol, wallCol
+		local fillCol, assetId, imgCol, imgTrans
 		if isLocked then
-			fillCol, edgeCol, wallCol = THEME.LockedFill, THEME.LockedFill, THEME.LockedEdge
+			fillCol = THEME.LockedFill
+			assetId = HEX_NORMAL_ASSET
+			imgCol = Color3.fromRGB(165, 165, 165)
+			imgTrans = 0.35
 		elseif vis then
 			fillCol = vis.bgColor
-			edgeCol = displayGifted and THEME.Gifted or THEME.BeeEdge
-			wallCol = THEME.HiveWall
+			assetId = displayGifted and HEX_GIFTED_ASSET or HEX_NORMAL_ASSET
+			imgCol = Color3.new(1, 1, 1)
+			imgTrans = 0
 		else
 			fillCol = THEME.HexFill
-			edgeCol = THEME.HexEdge
-			wallCol = THEME.HiveWall
+			assetId = HEX_NORMAL_ASSET
+			imgCol = Color3.new(1, 1, 1)
+			imgTrans = 0
 		end
 
 		s.hasBee = (vis ~= nil)
 		s.fillCol = fillCol
-		s.edgeCol = edgeCol
-		s.wallCol = wallCol
-		s.setColors(fillCol, edgeCol, wallCol)
+		s.assetId = assetId
+		s.imgCol = imgCol
+		s.imgTrans = imgTrans
+		s.setVisual(fillCol, assetId, imgCol, imgTrans)
 
 		if vis then
 			s.img.Image = vis.image
@@ -960,7 +900,7 @@ function HiveBuilderWindow.Open(ctx)
 				local staggerY = (col % 2 == 0) and (-dy * 0.5) or 0
 				local cy = bottomY - (row - 1) * dy + staggerY
 
-				local hex, hitbox, setHexColors = createHexCell(hiveBoard, cx, cy, hexH, THEME.HexFill, THEME.HexEdge, THEME.HiveWall)
+				local hex, hitbox, setHexVisual = createHexCell(hiveBoard, cx, cy, hexH, THEME.HexFill)
 
 				local img = Instance.new("ImageLabel")
 				img.Size = UDim2.fromOffset(28, 28)
@@ -968,7 +908,7 @@ function HiveBuilderWindow.Open(ctx)
 				img.AnchorPoint = Vector2.new(0.5, 0.5)
 				img.ScaleType = Enum.ScaleType.Fit
 				img.BackgroundTransparency = 1
-				img.ZIndex = 4
+				img.ZIndex = 2
 				img.Visible = false
 				img.Parent = hex
 
@@ -981,7 +921,7 @@ function HiveBuilderWindow.Open(ctx)
 				lvlLbl.TextSize = 10
 				lvlLbl.TextStrokeTransparency = 0.55
 				lvlLbl.TextXAlignment = Enum.TextXAlignment.Left
-				lvlLbl.ZIndex = 7
+				lvlLbl.ZIndex = 4
 				lvlLbl.Visible = false
 				lvlLbl.Parent = hex
 
@@ -992,16 +932,17 @@ function HiveBuilderWindow.Open(ctx)
 					cellData = nil,
 					hasBee = false,
 					fillCol = THEME.HexFill,
-					edgeCol = THEME.HexEdge,
-					wallCol = THEME.HiveWall,
-					setColors = setHexColors,
+					assetId = HEX_NORMAL_ASSET,
+					imgCol = Color3.new(1, 1, 1),
+					imgTrans = 0,
+					setVisual = setHexVisual,
 					img = img,
 					lvlLbl = lvlLbl,
 				}
 				hexSlots[slotKey] = slotState
 
 				hitbox.MouseEnter:Connect(function()
-					slotState.setColors(slotState.hasBee and slotState.fillCol or THEME.Hover, THEME.HoverEdge, slotState.wallCol)
+					slotState.setVisual(slotState.hasBee and slotState.fillCol or THEME.Hover, slotState.assetId, THEME.HoverEdge, 0)
 					if slotState.isLocked then
 						hoverInfoLbl.Text = "[" .. slotState.keyLabel .. "] Locked slot"
 					elseif slotState.cellData then
@@ -1014,7 +955,7 @@ function HiveBuilderWindow.Open(ctx)
 				end)
 
 				hitbox.MouseLeave:Connect(function()
-					slotState.setColors(slotState.fillCol, slotState.edgeCol, slotState.wallCol)
+					slotState.setVisual(slotState.fillCol, slotState.assetId, slotState.imgCol, slotState.imgTrans)
 				end)
 			end
 		end
