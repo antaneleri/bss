@@ -22,7 +22,7 @@ local THEME = {
 }
 
 local HEX_FILL_ASSET   = "rbxassetid://126723713217872"
-local HEX_GIFTED_ASSET = "rbxassetid://127976792645476"
+local HEX_GIFTED_ASSET = "rbxassetid://73543108694776"
 local HEX_NORMAL_ASSET = "rbxassetid://108592626787854"
 
 local function corner(p, r)
