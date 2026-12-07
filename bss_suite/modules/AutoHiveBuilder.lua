@@ -490,7 +490,7 @@ local function useItemOnCell(col, row, itemName, liveStats)
 	end)
 
 	local t0 = os.clock()
-	while ok and not done and (os.clock() - t0) < 1.0 do
+	while ok and not done and (os.clock() - t0) < 2.0 do
 		task.wait(0.03)
 	end
 	if conn then conn:Disconnect() end
@@ -584,8 +584,8 @@ function AutoHiveBuilder.Start()
 					local newBee, newGifted = useItemOnCell(basicSlot.col, basicSlot.row, "RoyalJelly", liveStats)
 
 					if not newBee then
-						activeBasicCell = nil
-						liveStats = State.RefreshStats()
+						activeBasicCell = { col = basicSlot.col, row = basicSlot.row }
+						liveStats = State.GetStats()
 						task.wait(0.25)
 					else
 						if basicSacIdx then
@@ -620,8 +620,8 @@ function AutoHiveBuilder.Start()
 					local gotBee, gotGifted = useItemOnCell(basicSlot.col, basicSlot.row, "Basic", liveStats)
 
 					if not gotBee then
-						activeBasicCell = nil
-						liveStats = State.RefreshStats()
+						activeBasicCell = { col = basicSlot.col, row = basicSlot.row }
+						liveStats = State.GetStats()
 						task.wait(0.25)
 					else
 						if basicSacIdx then
