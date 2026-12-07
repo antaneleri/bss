@@ -903,7 +903,6 @@ function HiveBuilderWindow.Open(ctx)
 		else
 			s.lvlLbl.Visible = false
 		end
-		s.mutDot.Visible = (displayBee ~= nil and displayMutas ~= nil and next(displayMutas) ~= nil)
 	end
 
 	local function buildHexBoardOnce()
