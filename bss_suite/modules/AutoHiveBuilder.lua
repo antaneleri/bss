@@ -109,6 +109,29 @@ local function getGiftedCounts(bees)
 	return counts
 end
 
+local function getNextEventGiftTarget(snap, cfg)
+	if not cfg.AutoUseStarTreat then return nil, nil end
+	local order = cfg.EventGiftOrder
+	if type(order) ~= "table" or #order == 0 then return nil, nil end
+
+	local byType = {}
+	for _, cell in ipairs(snap.bees) do
+		byType[cell.beeType] = cell
+	end
+
+	for _, rawName in ipairs(order) do
+		local beeName = cleanBeeName(rawName)
+		local cell = byType[beeName]
+		if not cell then
+			-- Strict order: wait until this Event bee is in the hive before gifting later ones
+			return nil, beeName
+		elseif not cell.gifted then
+			return cell, beeName
+		end
+	end
+	return nil, nil
+end
+
 local function isProtected(beeType, isGifted, giftedCounts)
 	local cfg = Config.AutoHiveBuilder
 	local clean = cleanBeeName(beeType)
@@ -570,6 +593,25 @@ function AutoHiveBuilder.Start()
 			local snap = HiveData.GetHiveSnapshot(liveStats)
 			if not cfg.FreeRollMode then
 				applyMilestonesIfReady(snap)
+			end
+
+			local giftCell, giftName = getNextEventGiftTarget(snap, cfg)
+			if giftCell then
+				local treatKey = (liveStats.Eggs and liveStats.Eggs.StarTreat ~= nil and "StarTreat")
+					or (liveStats.Eggs and liveStats.Eggs["Star Treat"] ~= nil and "Star Treat")
+					or "StarTreat"
+				if (liveStats.Eggs and liveStats.Eggs[treatKey] or 0) > 0 then
+					setStatus(string.format("Gifting %s [Star Treat]...", giftName))
+					local gotBee, _, rejected = useItemOnCell(giftCell.col, giftCell.row, treatKey, liveStats)
+					liveStats = State.GetStats()
+					if not gotBee and (rejected or (os.clock() - rateLimitedAt) < 1.0) then
+						setStatus("Rate limited, waiting...")
+						task.wait(1.0)
+					else
+						task.wait(math.max(0.05, tonumber(cfg.DelayBetweenRolls) or 0.45))
+					end
+					continue
+				end
 			end
 
 			local remNormal, remGifted, targetCell, totalNeeded, missingEventBee, totalConfigured, sacIdx, ungiftedEventBee, nonEventNeeded = buildPlan(snap, activeFreeCell)
