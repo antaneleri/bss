@@ -252,7 +252,7 @@ function HiveBuilderWindow.Open(ctx)
 	topBar.Parent = centerPanel
 
 	local curTabBtn = Instance.new("TextButton")
-	curTabBtn.Size = UDim2.new(0.36, 0, 1, 0)
+	curTabBtn.Size = UDim2.new(0.5, -2, 1, 0)
 	curTabBtn.BackgroundColor3 = THEME.Card
 	curTabBtn.BorderSizePixel = 0
 	curTabBtn.Text = "Current"
@@ -263,8 +263,8 @@ function HiveBuilderWindow.Open(ctx)
 	corner(curTabBtn, 4)
 
 	local planTabBtn = Instance.new("TextButton")
-	planTabBtn.Size = UDim2.new(0.36, 0, 1, 0)
-	planTabBtn.Position = UDim2.new(0.38, 0, 0, 0)
+	planTabBtn.Size = UDim2.new(0.5, -2, 1, 0)
+	planTabBtn.Position = UDim2.new(0.5, 2, 0, 0)
 	planTabBtn.BackgroundColor3 = THEME.Input
 	planTabBtn.BorderSizePixel = 0
 	planTabBtn.Text = "Planned"
@@ -274,18 +274,8 @@ function HiveBuilderWindow.Open(ctx)
 	planTabBtn.Parent = topBar
 	corner(planTabBtn, 4)
 
-	local slotCounterLbl = Instance.new("TextLabel")
-	slotCounterLbl.Size = UDim2.new(0.24, 0, 1, 0)
-	slotCounterLbl.Position = UDim2.new(0.76, 0, 0, 0)
-	slotCounterLbl.BackgroundTransparency = 1
-	slotCounterLbl.Font = Enum.Font.GothamBold
-	slotCounterLbl.TextSize = 11
-	slotCounterLbl.TextColor3 = THEME.Text
-	slotCounterLbl.TextXAlignment = Enum.TextXAlignment.Right
-	slotCounterLbl.Parent = topBar
-
 	local hoverInfoLbl = Instance.new("TextLabel")
-	hoverInfoLbl.Size = UDim2.new(1, -12, 0, 22)
+	hoverInfoLbl.Size = UDim2.new(1, -60, 0, 22)
 	hoverInfoLbl.Position = UDim2.new(0, 6, 0, 34)
 	hoverInfoLbl.BackgroundColor3 = THEME.Input
 	hoverInfoLbl.BorderSizePixel = 0
@@ -293,8 +283,24 @@ function HiveBuilderWindow.Open(ctx)
 	hoverInfoLbl.Font = Enum.Font.Gotham
 	hoverInfoLbl.TextSize = 10
 	hoverInfoLbl.TextColor3 = THEME.Muted
+	hoverInfoLbl.TextXAlignment = Enum.TextXAlignment.Left
+	hoverInfoLbl.TextTruncate = Enum.TextTruncate.AtEnd
 	hoverInfoLbl.Parent = centerPanel
 	corner(hoverInfoLbl, 4)
+	local hiPad = Instance.new("UIPadding")
+	hiPad.PaddingLeft, hiPad.PaddingRight = UDim.new(0, 6), UDim.new(0, 6)
+	hiPad.Parent = hoverInfoLbl
+
+	local slotCounterLbl = Instance.new("TextLabel")
+	slotCounterLbl.Size = UDim2.new(0, 44, 0, 22)
+	slotCounterLbl.Position = UDim2.new(1, -50, 0, 34)
+	slotCounterLbl.BackgroundColor3 = THEME.Input
+	slotCounterLbl.BorderSizePixel = 0
+	slotCounterLbl.Font = Enum.Font.GothamBold
+	slotCounterLbl.TextSize = 10
+	slotCounterLbl.TextColor3 = THEME.Text
+	slotCounterLbl.Parent = centerPanel
+	corner(slotCounterLbl, 4)
 
 	local hiveBoard = Instance.new("Frame")
 	hiveBoard.Size = UDim2.fromOffset(224, 424)
@@ -881,15 +887,22 @@ function HiveBuilderWindow.Open(ctx)
 		end
 
 		if displayBee and displayLvl then
+			local mutColor = ctx.HiveData.GetMutationColor(displayMutas)
 			local lum = 0.299 * fillCol.R + 0.587 * fillCol.G + 0.114 * fillCol.B
 			s.lvlLbl.Text = tostring(displayLvl)
-			s.lvlLbl.TextColor3 = (lum > 0.58) and THEME.Bg or THEME.Text
-			s.lvlLbl.TextStrokeColor3 = (lum > 0.58) and Color3.new(1, 1, 1) or Color3.new(0, 0, 0)
+			if mutColor then
+				s.lvlLbl.TextColor3 = mutColor
+				s.lvlLbl.TextStrokeColor3 = Color3.new(0, 0, 0)
+				s.lvlLbl.TextStrokeTransparency = 0.2
+			else
+				s.lvlLbl.TextColor3 = (lum > 0.58) and THEME.Bg or THEME.Text
+				s.lvlLbl.TextStrokeColor3 = (lum > 0.58) and Color3.new(1, 1, 1) or Color3.new(0, 0, 0)
+				s.lvlLbl.TextStrokeTransparency = 0.55
+			end
 			s.lvlLbl.Visible = true
 		else
 			s.lvlLbl.Visible = false
 		end
-
 		s.mutDot.Visible = (displayBee ~= nil and displayMutas ~= nil and next(displayMutas) ~= nil)
 	end
 
@@ -936,16 +949,6 @@ function HiveBuilderWindow.Open(ctx)
 				lvlLbl.Visible = false
 				lvlLbl.Parent = hex
 
-				local mutDot = Instance.new("Frame")
-				mutDot.Size = UDim2.fromOffset(4, 4)
-				mutDot.Position = UDim2.new(0.84, 0, 0.5, -2)
-				mutDot.BackgroundColor3 = THEME.Success
-				mutDot.BorderSizePixel = 0
-				mutDot.ZIndex = 5
-				mutDot.Visible = false
-				mutDot.Parent = hex
-				corner(mutDot, 2)
-
 				local slotState = {
 					slotIndex = idx,
 					keyLabel = keyLabel,
@@ -957,7 +960,6 @@ function HiveBuilderWindow.Open(ctx)
 					setColors = setHexColors,
 					img = img,
 					lvlLbl = lvlLbl,
-					mutDot = mutDot,
 				}
 				hexSlots[slotKey] = slotState
 
@@ -1223,53 +1225,57 @@ function HiveBuilderWindow.Open(ctx)
 		end)
 	end
 
-	-- Free Roll: Require Gifted pill switch (Interface.lua style)
-	local reqGiftRow = Instance.new("TextButton")
-	reqGiftRow.Size = UDim2.new(1, 0, 0, 24)
-	reqGiftRow.LayoutOrder = nextROrder()
-	reqGiftRow.BackgroundColor3 = THEME.Card
-	reqGiftRow.BorderSizePixel = 0
-	reqGiftRow.Text = ""
-	reqGiftRow.AutoButtonColor = false
-	reqGiftRow.Parent = rightPanel
-	corner(reqGiftRow, 5)
+	local function addRightPill(labelText, getter, setter)
+		local row = Instance.new("TextButton")
+		row.Size = UDim2.new(1, 0, 0, 24)
+		row.LayoutOrder = nextROrder()
+		row.BackgroundColor3 = THEME.Card
+		row.BorderSizePixel = 0
+		row.Text = ""
+		row.AutoButtonColor = false
+		row.Parent = rightPanel
+		corner(row, 5)
 
-	local reqGiftLbl = Instance.new("TextLabel")
-	reqGiftLbl.Size = UDim2.new(1, -46, 1, 0)
-	reqGiftLbl.Position = UDim2.new(0, 8, 0, 0)
-	reqGiftLbl.BackgroundTransparency = 1
-	reqGiftLbl.Text = "Require Gifted"
-	reqGiftLbl.Font = Enum.Font.GothamMedium
-	reqGiftLbl.TextSize = 10
-	reqGiftLbl.TextColor3 = THEME.Text
-	reqGiftLbl.TextXAlignment = Enum.TextXAlignment.Left
-	reqGiftLbl.Parent = reqGiftRow
+		local lbl = Instance.new("TextLabel")
+		lbl.Size = UDim2.new(1, -46, 1, 0)
+		lbl.Position = UDim2.new(0, 8, 0, 0)
+		lbl.BackgroundTransparency = 1
+		lbl.Text = labelText
+		lbl.Font = Enum.Font.GothamMedium
+		lbl.TextSize = 10
+		lbl.TextColor3 = THEME.Text
+		lbl.TextXAlignment = Enum.TextXAlignment.Left
+		lbl.Parent = row
 
-	local reqGiftPill = Instance.new("Frame")
-	reqGiftPill.Size = UDim2.fromOffset(30, 14)
-	reqGiftPill.Position = UDim2.new(1, -38, 0.5, -7)
-	reqGiftPill.BorderSizePixel = 0
-	reqGiftPill.Parent = reqGiftRow
-	corner(reqGiftPill, 7)
+		local pill = Instance.new("Frame")
+		pill.Size = UDim2.fromOffset(30, 14)
+		pill.Position = UDim2.new(1, -38, 0.5, -7)
+		pill.BorderSizePixel = 0
+		pill.Parent = row
+		corner(pill, 7)
 
-	local reqGiftKnob = Instance.new("Frame")
-	reqGiftKnob.Size = UDim2.fromOffset(10, 10)
-	reqGiftKnob.BackgroundColor3 = THEME.Text
-	reqGiftKnob.BorderSizePixel = 0
-	reqGiftKnob.Parent = reqGiftPill
-	corner(reqGiftKnob, 5)
+		local knob = Instance.new("Frame")
+		knob.Size = UDim2.fromOffset(10, 10)
+		knob.BackgroundColor3 = THEME.Text
+		knob.BorderSizePixel = 0
+		knob.Parent = pill
+		corner(knob, 5)
 
-	local function refreshReqGift()
-		local on = (cfg.FreeRollRequireGifted == true)
-		reqGiftPill.BackgroundColor3 = on and THEME.Success or THEME.Input
-		reqGiftKnob.Position = on and UDim2.new(1, -12, 0.5, -5) or UDim2.new(0, 2, 0.5, -5)
+		local function refresh()
+			local on = (getter() == true)
+			pill.BackgroundColor3 = on and THEME.Success or THEME.Input
+			knob.Position = on and UDim2.new(1, -12, 0.5, -5) or UDim2.new(0, 2, 0.5, -5)
+		end
+		refresh()
+		row.MouseButton1Click:Connect(function()
+			setter(not (getter() == true))
+			refresh()
+			ctx.ConfigManager.ScheduleAutoSave()
+		end)
 	end
-	refreshReqGift()
-	reqGiftRow.MouseButton1Click:Connect(function()
-		cfg.FreeRollRequireGifted = not (cfg.FreeRollRequireGifted == true)
-		refreshReqGift()
-		ctx.ConfigManager.ScheduleAutoSave()
-	end)
+
+	addRightPill("Require Gifted", function() return cfg.FreeRollRequireGifted == true end, function(v) cfg.FreeRollRequireGifted = v end)
+	addRightPill("Skip Duplicates", function() return cfg.FreeRollSkipDupes == true end, function(v) cfg.FreeRollSkipDupes = v end)
 
 	addRightToggle("Free Roll (Sacrifice Only)", function() return cfg.FreeRollMode == true end, function(v) cfg.FreeRollMode = v end, THEME.Accent)
 
@@ -1644,7 +1650,7 @@ function HiveBuilderWindow.Open(ctx)
 	syncRow.Parent = rightPanel
 
 	local syncHiveBtn = Instance.new("TextButton")
-	syncHiveBtn.Size = UDim2.new(0.58, 0, 1, 0)
+	syncHiveBtn.Size = UDim2.new(0.5, -2, 1, 0)
 	syncHiveBtn.BackgroundColor3 = THEME.Card
 	syncHiveBtn.BorderSizePixel = 0
 	syncHiveBtn.Text = "Sync from Hive"
@@ -1664,8 +1670,8 @@ function HiveBuilderWindow.Open(ctx)
 	end)
 
 	local clearTargetsBtn = Instance.new("TextButton")
-	clearTargetsBtn.Size = UDim2.new(0.4, 0, 1, 0)
-	clearTargetsBtn.Position = UDim2.new(0.6, 0, 0, 0)
+	clearTargetsBtn.Size = UDim2.new(0.5, -2, 1, 0)
+	clearTargetsBtn.Position = UDim2.new(0.5, 2, 0, 0)
 	clearTargetsBtn.BackgroundColor3 = THEME.Card
 	clearTargetsBtn.BorderSizePixel = 0
 	clearTargetsBtn.Text = "Clear"
