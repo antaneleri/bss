@@ -303,17 +303,33 @@ function HiveBuilderWindow.Open(ctx)
 	local draftFromBee, draftFromGifted = "Basic", false
 	local draftToBee, draftToGifted = "Precise", false
 
+	local atRow = Instance.new("Frame")
+	atRow.Size = UDim2.new(1, 0, 0, 24)
+	atRow.LayoutOrder = 1
+	atRow.BackgroundTransparency = 1
+	atRow.Parent = plannedPanel
+
+	local atLbl = Instance.new("TextLabel")
+	atLbl.Size = UDim2.new(0.62, 0, 1, 0)
+	atLbl.BackgroundTransparency = 1
+	atLbl.Text = "When hive reaches (bees):"
+	atLbl.Font = Enum.Font.GothamMedium
+	atLbl.TextSize = 10
+	atLbl.TextColor3 = THEME.Muted
+	atLbl.TextXAlignment = Enum.TextXAlignment.Left
+	atLbl.Parent = atRow
+
 	local atBox = Instance.new("TextBox")
-	atBox.Size = UDim2.new(1, 0, 0, 24)
-	atBox.LayoutOrder = 1
+	atBox.Size = UDim2.new(0.38, 0, 1, 0)
+	atBox.Position = UDim2.new(0.62, 0, 0, 0)
 	atBox.BackgroundColor3 = THEME.Card
 	atBox.BorderSizePixel = 0
 	atBox.Text = "26"
-	atBox.PlaceholderText = "When hive reaches N bees..."
-	atBox.Font = Enum.Font.Gotham
+	atBox.PlaceholderText = "26"
+	atBox.Font = Enum.Font.GothamBold
 	atBox.TextSize = 11
 	atBox.TextColor3 = THEME.Text
-	atBox.Parent = plannedPanel
+	atBox.Parent = atRow
 	corner(atBox, 4)
 	atBox:GetPropertyChangedSignal("Text"):Connect(function()
 		draftAtBees = tonumber(atBox.Text) or 26
@@ -324,47 +340,58 @@ function HiveBuilderWindow.Open(ctx)
 	actBtn.LayoutOrder = 2
 	actBtn.BackgroundColor3 = THEME.Card
 	actBtn.BorderSizePixel = 0
-	actBtn.Text = "Action: Replace"
 	actBtn.Font = Enum.Font.GothamBold
 	actBtn.TextSize = 11
 	actBtn.TextColor3 = THEME.Accent
 	actBtn.Parent = plannedPanel
 	corner(actBtn, 4)
-	actBtn.MouseButton1Click:Connect(function()
-		draftAction = (draftAction == "Replace") and "Add" or "Replace"
-		actBtn.Text = "Action: " .. draftAction
-	end)
 
 	local fromBtn = Instance.new("TextButton")
 	fromBtn.Size = UDim2.new(1, 0, 0, 24)
 	fromBtn.LayoutOrder = 3
 	fromBtn.BackgroundColor3 = THEME.Card
 	fromBtn.BorderSizePixel = 0
-	fromBtn.Text = "Set FROM (from left): Basic"
 	fromBtn.Font = Enum.Font.Gotham
 	fromBtn.TextSize = 10
 	fromBtn.TextColor3 = THEME.Text
 	fromBtn.Parent = plannedPanel
 	corner(fromBtn, 4)
-	fromBtn.MouseButton1Click:Connect(function()
-		draftFromBee, draftFromGifted = brushBee, brushGifted
-		fromBtn.Text = "FROM: " .. draftFromBee .. (draftFromGifted and " (G)" or "")
-	end)
 
 	local toBtn = Instance.new("TextButton")
 	toBtn.Size = UDim2.new(1, 0, 0, 24)
 	toBtn.LayoutOrder = 4
 	toBtn.BackgroundColor3 = THEME.Card
 	toBtn.BorderSizePixel = 0
-	toBtn.Text = "Set TO (from left): Precise"
 	toBtn.Font = Enum.Font.Gotham
 	toBtn.TextSize = 10
 	toBtn.TextColor3 = THEME.Text
 	toBtn.Parent = plannedPanel
 	corner(toBtn, 4)
+
+	local function refreshDraftButtons()
+		local isReplace = (draftAction == "Replace")
+		actBtn.Text = isReplace and "Mode: Replace Bee" or "Mode: Add Bee"
+		fromBtn.Visible = isReplace
+		fromBtn.Text = "Replace FROM (left): " .. draftFromBee .. (draftFromGifted and " (G)" or "")
+		if isReplace then
+			toBtn.Text = "Replace TO (left): " .. draftToBee .. (draftToGifted and " (G)" or "")
+		else
+			toBtn.Text = "Bee to ADD (left): " .. draftToBee .. (draftToGifted and " (G)" or "")
+		end
+	end
+	refreshDraftButtons()
+
+	actBtn.MouseButton1Click:Connect(function()
+		draftAction = (draftAction == "Replace") and "Add" or "Replace"
+		refreshDraftButtons()
+	end)
+	fromBtn.MouseButton1Click:Connect(function()
+		draftFromBee, draftFromGifted = brushBee, brushGifted
+		refreshDraftButtons()
+	end)
 	toBtn.MouseButton1Click:Connect(function()
 		draftToBee, draftToGifted = brushBee, brushGifted
-		toBtn.Text = "TO: " .. draftToBee .. (draftToGifted and " (G)" or "")
+		refreshDraftButtons()
 	end)
 
 	local rulesListFrame = Instance.new("Frame")
