@@ -398,6 +398,12 @@ function UI.AddDropdown(parent, labelText, options, defaultOption, onSelected)
 	return dropdownObj
 end
 
+function UI.OnRefresh(fn)
+	if type(fn) == "function" then
+		table.insert(refreshCallbacks, fn)
+	end
+end
+
 function UI.RefreshAll()
 	for _, fn in ipairs(refreshCallbacks) do
 		pcall(fn)
