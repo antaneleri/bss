@@ -53,6 +53,7 @@ local REPLACE_TABLES = {
 	NeverSkipBees = true,
 	KeepGiftedDupes = true,
 	SacrificePriority = true,
+	EventGiftOrder = true,
 	Weights = true,
 }
 
