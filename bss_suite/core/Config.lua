@@ -32,6 +32,8 @@ return {
 		NeverSkipRarities = { Event = true, Mythic = true },
 		NeverSkipBees = {},
 		SacrificePriority = {},       -- Ordered array: { { bee = "Basic", gifted = false }, ... }
+		AutoUseStarTreat = false,
+		EventGiftOrder = {},          -- Strict ordered array of Event bee names: { "Tabby", "Bear", ... }
 	},
 
 	AutoAmulet = {
