@@ -28,27 +28,59 @@ return {
 			function(v) cfg.AutoUseStarTreat = v end
 		)
 
-		local eventOptions = {}
+		local allEventBees = {}
 		for _, b in ipairs(ctx.HiveData.GetAllBees()) do
 			if b.rarity == "Event" then
-				table.insert(eventOptions, b.name)
+				table.insert(allEventBees, b.name)
 			end
 		end
-		local selectedEvent = eventOptions[1] or "Tabby"
 
-		UI.AddDropdown(page, "Event Bee", eventOptions, selectedEvent, function(choice)
+		local function getOwnedState()
+			local snap = ctx.HiveData.GetHiveSnapshot()
+			local owned = {}
+			for _, cell in ipairs(snap.bees) do
+				owned[cell.beeType] = cell.gifted and "Gifted" or "In Hive"
+			end
+			return owned
+		end
+
+		local function getAvailableOptions(owned)
+			local opts = {}
+			for _, name in ipairs(allEventBees) do
+				if owned[name] ~= "Gifted" then
+					table.insert(opts, name)
+				end
+			end
+			if #opts == 0 then
+				table.insert(opts, "All Gifted")
+			end
+			return opts
+		end
+
+		local initOpts = getAvailableOptions(getOwnedState())
+		local selectedEvent = initOpts[1]
+
+		local eventDrop = UI.AddDropdown(page, "Event Bee", initOpts, selectedEvent, function(choice)
 			selectedEvent = choice
 		end)
 
 		local refreshOrderList
 		UI.AddButton(page, "+ Add Selected to Gift Order", function()
-			if not selectedEvent or selectedEvent == "" then return end
+			local target = eventDrop.GetSelected()
+			if not target or target == "" or target == "All Gifted" then return end
+
+			local ownedNow = getOwnedState()
+			if ownedNow[target] == "Gifted" then
+				if refreshOrderList then refreshOrderList() end
+				return
+			end
+
 			for _, name in ipairs(cfg.EventGiftOrder) do
-				if name == selectedEvent then
+				if name == target then
 					return
 				end
 			end
-			table.insert(cfg.EventGiftOrder, selectedEvent)
+			table.insert(cfg.EventGiftOrder, target)
 			ctx.ConfigManager.ScheduleAutoSave()
 			if refreshOrderList then refreshOrderList() end
 		end, theme.Accent)
@@ -75,6 +107,18 @@ return {
 		listPad.Parent = listCard
 
 		refreshOrderList = function()
+			local ownedState = getOwnedState()
+			local opts = getAvailableOptions(ownedState)
+			local keepChoice = opts[1]
+			for _, opt in ipairs(opts) do
+				if opt == selectedEvent then
+					keepChoice = opt
+					break
+				end
+			end
+			eventDrop.SetOptions(opts, keepChoice)
+			selectedEvent = eventDrop.GetSelected()
+
 			for _, ch in ipairs(listCard:GetChildren()) do
 				if ch:IsA("Frame") or ch:IsA("TextLabel") then
 					ch:Destroy()
@@ -91,12 +135,6 @@ return {
 				emptyLbl.TextColor3 = theme.Muted
 				emptyLbl.Parent = listCard
 				return
-			end
-
-			local snap = ctx.HiveData.GetHiveSnapshot()
-			local ownedState = {}
-			for _, cell in ipairs(snap.bees) do
-				ownedState[cell.beeType] = cell.gifted and "Gifted" or "In Hive"
 			end
 
 			for idx, beeName in ipairs(cfg.EventGiftOrder) do
