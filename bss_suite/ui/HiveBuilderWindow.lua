@@ -11,8 +11,8 @@ local THEME = {
 	Card     = Color3.fromRGB(35, 39, 49),
 	Hover      = Color3.fromRGB(52, 58, 74),
 	Input      = Color3.fromRGB(25, 28, 35),
-	HexFill    = Color3.fromRGB(76, 56, 18),
-	LockedFill = Color3.fromRGB(42, 36, 28),
+	HexFill    = Color3.fromRGB(54, 56, 66),
+	LockedFill = Color3.fromRGB(34, 36, 44),
 	HoverEdge  = Color3.fromRGB(215, 225, 255),
 	Accent     = Color3.fromRGB(196, 167, 114),
 	Gifted     = Color3.fromRGB(246, 214, 44),
@@ -68,7 +68,7 @@ local function createHexCell(parent, cx, cy, hexH, fillColor)
 	container.Parent = parent
 
 	local fillImg = Instance.new("ImageLabel")
-	fillImg.Size = UDim2.new(1, -6, 1, -6)
+	fillImg.Size = UDim2.fromScale(0.9, 0.9)
 	fillImg.Position = UDim2.fromScale(0.5, 0.5)
 	fillImg.AnchorPoint = Vector2.new(0.5, 0.5)
 	fillImg.BackgroundTransparency = 1
@@ -825,8 +825,8 @@ function HiveBuilderWindow.Open(ctx)
 		if isLocked then
 			fillCol = THEME.LockedFill
 			assetId = HEX_NORMAL_ASSET
-			imgCol = Color3.fromRGB(165, 165, 165)
-			imgTrans = 0.35
+			imgCol = Color3.new(1, 1, 1)
+			imgTrans = 1
 		elseif vis then
 			fillCol = vis.bgColor
 			assetId = displayGifted and HEX_GIFTED_ASSET or HEX_NORMAL_ASSET
@@ -836,7 +836,7 @@ function HiveBuilderWindow.Open(ctx)
 			fillCol = THEME.HexFill
 			assetId = HEX_NORMAL_ASSET
 			imgCol = Color3.new(1, 1, 1)
-			imgTrans = 0
+			imgTrans = 1
 		end
 
 		s.hasBee = (vis ~= nil)
