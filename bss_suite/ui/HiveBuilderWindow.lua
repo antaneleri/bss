@@ -59,7 +59,7 @@ end
 
 -- Pure image-based flat-top hexagon cell (zero rotated frames)
 local function createHexCell(parent, cx, cy, hexH, fillColor)
-	local outerW = math.ceil(hexH * 1.1547)
+	local outerW = math.round(hexH * 1.1547)
 	local container = Instance.new("Frame")
 	container.Size = UDim2.fromOffset(outerW, hexH)
 	container.Position = UDim2.fromOffset(cx, cy)
@@ -68,7 +68,9 @@ local function createHexCell(parent, cx, cy, hexH, fillColor)
 	container.Parent = parent
 
 	local fillImg = Instance.new("ImageLabel")
-	fillImg.Size = UDim2.fromScale(1, 1)
+	fillImg.Size = UDim2.new(1, -6, 1, -6)
+	fillImg.Position = UDim2.fromScale(0.5, 0.5)
+	fillImg.AnchorPoint = Vector2.new(0.5, 0.5)
 	fillImg.BackgroundTransparency = 1
 	fillImg.ScaleType = Enum.ScaleType.Stretch
 	fillImg.Image = HEX_FILL_ASSET
@@ -89,14 +91,15 @@ local function createHexCell(parent, cx, cy, hexH, fillColor)
 	hitbox.Size = UDim2.fromScale(1, 1)
 	hitbox.BackgroundTransparency = 1
 	hitbox.Text = ""
-	hitbox.ZIndex = 5
+	hitbox.ZIndex = 6
 	hitbox.Parent = container
 
-	local function setVisual(newFill, borderAsset, imgColor, imgTrans)
+	local function setVisual(newFill, borderAsset, imgColor, imgTrans, isHover)
 		fillImg.ImageColor3 = newFill
 		borderImg.Image = borderAsset or HEX_NORMAL_ASSET
 		borderImg.ImageColor3 = imgColor or Color3.new(1, 1, 1)
 		borderImg.ImageTransparency = imgTrans or 0
+		borderImg.ZIndex = isHover and 4 or 3
 	end
 
 	return container, hitbox, setVisual
@@ -127,6 +130,7 @@ function HiveBuilderWindow.Open(ctx)
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "BSS_HiveBuilder_UI"
 	gui.ResetOnSpawn = false
+	gui.ZIndexBehavior = Enum.ZIndexBehavior.Global
 	gui.Parent = (typeof(gethui) == "function" and gethui()) or CoreGui
 	builderGui = gui
 
@@ -871,7 +875,7 @@ function HiveBuilderWindow.Open(ctx)
 
 	local function buildHexBoardOnce()
 		if next(hexSlots) ~= nil then return end
-		local hexH = 38
+		local hexH = 40
 		local dy = 38
 		local dx = 33
 		local startX = 36
@@ -908,7 +912,7 @@ function HiveBuilderWindow.Open(ctx)
 				lvlLbl.TextSize = 10
 				lvlLbl.TextStrokeTransparency = 0.55
 				lvlLbl.TextXAlignment = Enum.TextXAlignment.Left
-				lvlLbl.ZIndex = 4
+				lvlLbl.ZIndex = 5
 				lvlLbl.Visible = false
 				lvlLbl.Parent = hex
 
@@ -929,7 +933,7 @@ function HiveBuilderWindow.Open(ctx)
 				hexSlots[slotKey] = slotState
 
 				hitbox.MouseEnter:Connect(function()
-					slotState.setVisual(slotState.hasBee and slotState.fillCol or THEME.Hover, slotState.assetId, THEME.HoverEdge, 0)
+					slotState.setVisual(slotState.hasBee and slotState.fillCol or THEME.Hover, slotState.assetId, THEME.HoverEdge, 0, true)
 					if slotState.isLocked then
 						hoverInfoLbl.Text = "[" .. slotState.keyLabel .. "] Locked slot"
 					elseif slotState.cellData then
