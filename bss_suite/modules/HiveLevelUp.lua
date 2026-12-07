@@ -1,23 +1,39 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Import = ...
 local Config = Import("core/Config.lua")
+local State = Import("core/State.lua")
+local Tween = Import("core/Tween.lua")
 local HiveData = Import("modules/HiveData.lua")
 local Teleport = Import("modules/Teleport.lua")
 
 local ConstructEvent = ReplicatedStorage.Events:WaitForChild("ConstructHiveCellFromEgg")
 local HiveLevelUp = { Running = false }
 
+local function feedCell(col, row, amount)
+	local ok, newTreatCount, feedOk, newHoneycomb = pcall(function()
+		return ConstructEvent:InvokeServer(col, row, "Treat", amount, false)
+	end)
+	if ok and feedOk then
+		State.ApplyConstructResult("Treat", newTreatCount, newHoneycomb)
+		return true
+	end
+	return false
+end
+
 function HiveLevelUp.FeedAllEvenly(totalBudget)
 	if HiveLevelUp.Running then return end
 	HiveLevelUp.Running = true
 
-	local snap = HiveData.GetHiveSnapshot()
+	local liveStats = State.RefreshStats()
+	local snap = HiveData.GetHiveSnapshot(liveStats)
 	if #snap.bees == 0 then
 		HiveLevelUp.Running = false
 		return
 	end
 
-	local available = math.max(0, (totalBudget or snap.treats) - Config.HiveLevelUp.ReserveTreats)
+	local budget = totalBudget and math.min(math.max(0, math.floor(totalBudget)), snap.treats) or snap.treats
+	local reserve = math.max(0, tonumber(Config.HiveLevelUp.ReserveTreats) or 0)
+	local available = math.max(0, budget - reserve)
 	local perBee = math.floor(available / #snap.bees)
 	if perBee <= 0 then
 		warn("[HiveLevelUp] Not enough treats to distribute evenly.")
@@ -25,33 +41,51 @@ function HiveLevelUp.FeedAllEvenly(totalBudget)
 		return
 	end
 
-	if not Teleport.To("Own Hive") then
+	if not Teleport.To("Own Hive") or not HiveLevelUp.Running then
 		HiveLevelUp.Running = false
 		return
 	end
 
+	local rateLimitedAt = 0
+	local receiveAlert = ReplicatedStorage.Events:FindFirstChild("ReceiveAlert")
+	local alertConn = receiveAlert and receiveAlert.OnClientEvent:Connect(function(msg)
+		local ml = tostring(msg or ""):lower()
+		if ml:find("rate") or ml:find("slow") or ml:find("wait") or ml:find("cooldown") then
+			rateLimitedAt = os.clock()
+		end
+	end) or nil
+
 	local fedCount = 0
 	for _, cell in ipairs(snap.bees) do
 		if not HiveLevelUp.Running then break end
-		local ok = pcall(function()
-			ConstructEvent:InvokeServer(cell.col, cell.row, "Treat", perBee, false)
-		end)
-		if not ok then
-			task.wait(0.5)
-			ok = pcall(function()
-				ConstructEvent:InvokeServer(cell.col, cell.row, "Treat", perBee, false)
-			end)
+
+		local success = feedCell(cell.col, cell.row, perBee)
+		if not success and HiveLevelUp.Running then
+			task.wait(1.0)
+			if HiveLevelUp.Running then
+				success = feedCell(cell.col, cell.row, perBee)
+			end
 		end
-		if ok then fedCount = fedCount + 1 end
+
+		if success then
+			fedCount = fedCount + 1
+		end
+		if (os.clock() - rateLimitedAt) < 0.8 then
+			task.wait(0.8)
+		end
 		task.wait(math.max(0.05, tonumber(Config.HiveLevelUp.Delay) or 0.35))
 	end
 
+	if alertConn then alertConn:Disconnect() end
 	print(string.format("[HiveLevelUp] Finished: fed %d/%d bees (%d treats each)", fedCount, #snap.bees, perBee))
 	HiveLevelUp.Running = false
 end
 
 function HiveLevelUp.Stop()
-	HiveLevelUp.Running = false
+	if HiveLevelUp.Running then
+		HiveLevelUp.Running = false
+		Tween.Cancel()
+	end
 end
 
 return HiveLevelUp
