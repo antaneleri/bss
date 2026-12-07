@@ -21,6 +21,7 @@ return {
 		FastRollStopRarity = "Auto",-- "Auto", "Epic", "Legendary", "Mythic"
 		FreeRollUntil = "None",     -- "None", "Legendary", "Mythic"
 		FreeRollRequireGifted = false,
+		FreeRollSkipDupes = false,
 		HasCustomTargets = false,
 		-- Target counts: { ["Precise"] = { normal = 10, gifted = 0 }, ... }
 		TargetBees = {},
