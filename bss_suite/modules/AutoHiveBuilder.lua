@@ -386,13 +386,17 @@ local function buildPlan(snap, activeFreeCell)
 	end
 
 	local nonTargetCells = {}
+	local inHive = {}
 	local totalNeeded = 0
+	local nonEventNeeded = 0
 	local missingEventBee = nil
+	local ungiftedEventBee = nil
 
 	do
 		-- 1. Match Gifted targets with Gifted bees
 		local matched = {}
 		for i, cell in ipairs(snap.bees) do
+			inHive[cell.beeType] = true
 			local gNeed = remGifted[cell.beeType] or 0
 			if gNeed > 0 and cell.gifted then
 				remGifted[cell.beeType] = gNeed - 1
@@ -424,22 +428,32 @@ local function buildPlan(snap, activeFreeCell)
 		for beeName, nNeed in pairs(remNormal) do
 			if nNeed > 0 then
 				totalNeeded = totalNeeded + nNeed
-				if HiveData.GetRarity(beeName) == "Event" and not missingEventBee then
-					missingEventBee = beeName
+				if HiveData.GetRarity(beeName) == "Event" then
+					if not inHive[beeName] and not missingEventBee then
+						missingEventBee = beeName
+					end
+				else
+					nonEventNeeded = nonEventNeeded + nNeed
 				end
 			end
 		end
 		for beeName, gNeed in pairs(remGifted) do
 			if gNeed > 0 then
 				totalNeeded = totalNeeded + gNeed
-				if HiveData.GetRarity(beeName) == "Event" and not missingEventBee then
-					missingEventBee = beeName
+				if HiveData.GetRarity(beeName) == "Event" then
+					if not inHive[beeName] and not missingEventBee then
+						missingEventBee = beeName
+					elseif inHive[beeName] and not ungiftedEventBee then
+						ungiftedEventBee = beeName
+					end
+				else
+					nonEventNeeded = nonEventNeeded + gNeed
 				end
 			end
 		end
 
 		if totalNeeded == 0 then
-			return remNormal, remGifted, nil, 0, nil, totalConfigured, nil
+			return remNormal, remGifted, nil, 0, nil, totalConfigured, nil, nil, 0
 		end
 	end
 
@@ -454,7 +468,7 @@ local function buildPlan(snap, activeFreeCell)
 	-- 1. Unprotected filler cells
 	for _, cell in ipairs(nonTargetCells) do
 		if not isProtected(cell.beeType, cell.gifted, giftedCounts) then
-			return remNormal, remGifted, cell, totalNeeded, missingEventBee, totalConfigured, nil
+			return remNormal, remGifted, cell, totalNeeded, missingEventBee, totalConfigured, nil, ungiftedEventBee, nonEventNeeded
 		end
 	end
 
@@ -464,12 +478,12 @@ local function buildPlan(snap, activeFreeCell)
 		local sGifted = type(sac) == "table" and (sac.gifted == true) or false
 		for _, cell in ipairs(snap.bees) do
 			if cell.beeType == sBee and cell.gifted == sGifted then
-				return remNormal, remGifted, cell, totalNeeded, missingEventBee, totalConfigured, sacIdx
+				return remNormal, remGifted, cell, totalNeeded, missingEventBee, totalConfigured, sacIdx, ungiftedEventBee, nonEventNeeded
 			end
 		end
 	end
 
-	return remNormal, remGifted, nil, totalNeeded, missingEventBee, totalConfigured, nil
+	return remNormal, remGifted, nil, totalNeeded, missingEventBee, totalConfigured, nil, ungiftedEventBee, nonEventNeeded
 end
 
 local function useItemOnCell(col, row, itemName, liveStats)
@@ -558,7 +572,7 @@ function AutoHiveBuilder.Start()
 				applyMilestonesIfReady(snap)
 			end
 
-			local remNormal, remGifted, targetCell, totalNeeded, missingEventBee, totalConfigured, sacIdx = buildPlan(snap, activeFreeCell)
+			local remNormal, remGifted, targetCell, totalNeeded, missingEventBee, totalConfigured, sacIdx, ungiftedEventBee, nonEventNeeded = buildPlan(snap, activeFreeCell)
 			if not cfg.FreeRollMode and totalConfigured > snap.unlockedSlots then
 				setStatus(string.format("Too many targets (%d/%d)!", totalConfigured, snap.unlockedSlots))
 				break
@@ -686,10 +700,18 @@ function AutoHiveBuilder.Start()
 				break
 			end
 
-			-- If missing an Event bee, hatch via "<Name> Bee Egg"
+			if not cfg.FreeRollMode and not missingEventBee and (nonEventNeeded or 0) == 0 and ungiftedEventBee then
+				setStatus("Need Star Treat: " .. ungiftedEventBee)
+				break
+			end
+
+			-- If missing an Event bee, use "<Name> Bee Egg" (first unlock) or "<Name> Bee Jelly" (re-add)
 			if missingEventBee then
 				local eventEgg = missingEventBee .. " Bee Egg"
+				local eventJelly = missingEventBee .. " Bee Jelly"
 				local hasEgg = (liveStats.Eggs and liveStats.Eggs[eventEgg] or 0) > 0
+				local hasJelly = (liveStats.Eggs and liveStats.Eggs[eventJelly] or 0) > 0
+
 				if hasEgg then
 					setStatus("Hatching " .. eventEgg .. "...")
 					useItemOnCell(targetCell.col, targetCell.row, eventEgg, liveStats)
@@ -698,10 +720,35 @@ function AutoHiveBuilder.Start()
 						ConfigManager.ScheduleAutoSave()
 						if AutoHiveBuilder.OnSacrificeChanged then pcall(AutoHiveBuilder.OnSacrificeChanged) end
 					end
-					task.wait(0.3)
+					liveStats = State.GetStats()
+					task.wait(0.45)
 					continue
+				elseif hasJelly then
+					if not targetCell.beeType then
+						if (liveStats.Eggs and liveStats.Eggs.Basic or 0) > 0 then
+							setStatus(string.format("Hatching Basic for %s [x%d:y%d]", missingEventBee, targetCell.col, targetCell.row))
+							useItemOnCell(targetCell.col, targetCell.row, "Basic", liveStats)
+							liveStats = State.GetStats()
+							task.wait(0.45)
+							continue
+						else
+							setStatus("Need Basic Egg for empty slot")
+							break
+						end
+					else
+						setStatus("Using " .. eventJelly .. "...")
+						useItemOnCell(targetCell.col, targetCell.row, eventJelly, liveStats)
+						if sacIdx then
+							table.remove(cfg.SacrificePriority, sacIdx)
+							ConfigManager.ScheduleAutoSave()
+							if AutoHiveBuilder.OnSacrificeChanged then pcall(AutoHiveBuilder.OnSacrificeChanged) end
+						end
+						liveStats = State.GetStats()
+						task.wait(0.45)
+						continue
+					end
 				else
-					setStatus("Missing " .. eventEgg)
+					setStatus("Missing " .. eventEgg .. " / Jelly")
 					break
 				end
 			end
