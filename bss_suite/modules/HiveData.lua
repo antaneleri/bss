@@ -306,14 +306,17 @@ function HiveData.GetBeeFaceVisual(beeType, gifted)
 end
 
 local MUTATION_COLORS = {
-	Attack            = Color3.fromRGB(235, 70, 70),
-	Convert           = Color3.fromRGB(255, 155, 45),
-	Gather            = Color3.fromRGB(145, 235, 95),
-	Energy            = Color3.fromRGB(175, 115, 65),
-	AbilityRate       = Color3.fromRGB(190, 95, 245),
-	CriticalChance    = Color3.fromRGB(60, 200, 95),
-	Movespeed         = Color3.fromRGB(55, 185, 215),
-	InstantConversion = Color3.fromRGB(245, 220, 65),
+	AttackAdd         = Color3.fromRGB(232, 58, 54),
+	AttackMul         = Color3.fromRGB(232, 58, 54),
+	ConvRateAdd       = Color3.fromRGB(254, 202, 65),
+	ConvRateMul       = Color3.fromRGB(254, 202, 65),
+	GatherAdd         = Color3.fromRGB(206, 255, 128),
+	GatherMul         = Color3.fromRGB(206, 255, 128),
+	Energy            = Color3.fromRGB(172, 140, 88),
+	AbilityRate       = Color3.fromRGB(184, 165, 237),
+	CriticalChance    = Color3.fromRGB(71, 207, 114),
+	Movespeed         = Color3.fromRGB(79, 184, 240),
+	InstantConversion = Color3.fromRGB(243, 254, 30),
 }
 
 function HiveData.GetMutationColor(mutas)
@@ -321,23 +324,9 @@ function HiveData.GetMutationColor(mutas)
 		return nil
 	end
 	for key in pairs(mutas) do
-		local kl = tostring(key):lower()
-		if kl:find("instant") then
-			return MUTATION_COLORS.InstantConversion
-		elseif kl:find("crit") then
-			return MUTATION_COLORS.CriticalChance
-		elseif kl:find("move") or kl:find("speed") then
-			return MUTATION_COLORS.Movespeed
-		elseif kl:find("ability") then
-			return MUTATION_COLORS.AbilityRate
-		elseif kl:find("energy") then
-			return MUTATION_COLORS.Energy
-		elseif kl:find("convert") then
-			return MUTATION_COLORS.Convert
-		elseif kl:find("gather") then
-			return MUTATION_COLORS.Gather
-		elseif kl:find("attack") then
-			return MUTATION_COLORS.Attack
+		local col = MUTATION_COLORS[tostring(key)]
+		if col then
+			return col
 		end
 	end
 	return Color3.fromRGB(200, 220, 255)
