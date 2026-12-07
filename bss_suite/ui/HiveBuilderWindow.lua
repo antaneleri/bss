@@ -13,7 +13,6 @@ local THEME = {
 	Input      = Color3.fromRGB(25, 28, 35),
 	HexFill    = Color3.fromRGB(54, 56, 66),
 	LockedFill = Color3.fromRGB(34, 36, 44),
-	HoverEdge  = Color3.fromRGB(215, 225, 255),
 	Accent     = Color3.fromRGB(196, 167, 114),
 	Gifted     = Color3.fromRGB(246, 214, 44),
 	Text       = Color3.fromRGB(214, 219, 230),
@@ -88,18 +87,19 @@ local function createHexCell(parent, cx, cy, hexH, fillColor)
 	borderImg.Parent = container
 
 	local hitbox = Instance.new("TextButton")
-	hitbox.Size = UDim2.fromScale(1, 1)
+	hitbox.Size = UDim2.fromOffset(32, 32)
+	hitbox.Position = UDim2.fromScale(0.5, 0.5)
+	hitbox.AnchorPoint = Vector2.new(0.5, 0.5)
 	hitbox.BackgroundTransparency = 1
 	hitbox.Text = ""
 	hitbox.ZIndex = 6
 	hitbox.Parent = container
 
-	local function setVisual(newFill, borderAsset, imgColor, imgTrans, isHover)
+	local function setVisual(newFill, borderAsset, imgColor, imgTrans)
 		fillImg.ImageColor3 = newFill
 		borderImg.Image = borderAsset or HEX_NORMAL_ASSET
 		borderImg.ImageColor3 = imgColor or Color3.new(1, 1, 1)
 		borderImg.ImageTransparency = imgTrans or 0
-		borderImg.ZIndex = isHover and 4 or 3
 	end
 
 	return container, hitbox, setVisual
@@ -873,8 +873,42 @@ function HiveBuilderWindow.Open(ctx)
 		end
 	end
 
+	local hoveredSlot = nil
+
+	local function getHoverFill(baseColor)
+		local lum = 0.299 * baseColor.R + 0.587 * baseColor.G + 0.114 * baseColor.B
+		if lum > 0.85 then
+			return baseColor:Lerp(Color3.fromRGB(185, 205, 255), 0.32)
+		end
+		return baseColor:Lerp(Color3.new(1, 1, 1), 0.28)
+	end
+
+	local function setHoveredSlot(targetSlot)
+		if hoveredSlot == targetSlot then return end
+		if hoveredSlot then
+			local prev = hoveredSlot
+			prev.setVisual(prev.fillCol, prev.assetId, prev.imgCol, prev.imgTrans)
+		end
+		hoveredSlot = targetSlot
+		if hoveredSlot then
+			hoveredSlot.setVisual(getHoverFill(hoveredSlot.fillCol), hoveredSlot.assetId, hoveredSlot.imgCol, hoveredSlot.imgTrans)
+			if hoveredSlot.isLocked then
+				hoverInfoLbl.Text = "[" .. hoveredSlot.keyLabel .. "] Locked slot"
+			elseif hoveredSlot.cellData then
+				local c = hoveredSlot.cellData
+				hoverInfoLbl.Text = string.format("[%s] %s Lvl %d • %s • %s",
+					hoveredSlot.keyLabel, c.beeType, c.level or 1, c.gifted and "Gifted" or "Norm", formatMutas(c.mutas))
+			else
+				hoverInfoLbl.Text = "[" .. hoveredSlot.keyLabel .. "] Empty slot"
+			end
+		end
+	end
+
 	local function buildHexBoardOnce()
 		if next(hexSlots) ~= nil then return end
+		hiveBoard.MouseLeave:Connect(function()
+			setHoveredSlot(nil)
+		end)
 		local hexH = 40
 		local dy = 38
 		local dx = 33
@@ -933,20 +967,13 @@ function HiveBuilderWindow.Open(ctx)
 				hexSlots[slotKey] = slotState
 
 				hitbox.MouseEnter:Connect(function()
-					slotState.setVisual(slotState.hasBee and slotState.fillCol or THEME.Hover, slotState.assetId, THEME.HoverEdge, 0, true)
-					if slotState.isLocked then
-						hoverInfoLbl.Text = "[" .. slotState.keyLabel .. "] Locked slot"
-					elseif slotState.cellData then
-						local c = slotState.cellData
-						hoverInfoLbl.Text = string.format("[%s] %s Lvl %d • %s • %s",
-							slotState.keyLabel, c.beeType, c.level or 1, c.gifted and "Gifted" or "Norm", formatMutas(c.mutas))
-					else
-						hoverInfoLbl.Text = "[" .. slotState.keyLabel .. "] Empty slot"
-					end
+					setHoveredSlot(slotState)
 				end)
 
 				hitbox.MouseLeave:Connect(function()
-					slotState.setVisual(slotState.fillCol, slotState.assetId, slotState.imgCol, slotState.imgTrans)
+					if hoveredSlot == slotState then
+						setHoveredSlot(nil)
+					end
 				end)
 			end
 		end
