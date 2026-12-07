@@ -1134,28 +1134,54 @@ function HiveBuilderWindow.Open(ctx)
 		lbl.Parent = wrap
 	end
 
-	local function addRightToggle(label, getter, setter, activeColor)
-		local b = Instance.new("TextButton")
-		b.Size = UDim2.new(1, 0, 0, 24)
-		b.LayoutOrder = nextROrder()
-		b.BorderSizePixel = 0
-		b.Font = Enum.Font.GothamMedium
-		b.TextSize = 10
-		b.TextColor3 = THEME.Text
-		b.Parent = rightPanel
-		corner(b, 5)
-		local function refreshBtn()
-			local on = getter() == true
-			b.BackgroundColor3 = on and (activeColor or THEME.Success) or THEME.Card
-			b.Text = label .. ": " .. (on and "ON" or "OFF")
+	local function addRightToggle(labelText, getter, setter, activeColor)
+		local row = Instance.new("TextButton")
+		row.Size = UDim2.new(1, 0, 0, 24)
+		row.LayoutOrder = nextROrder()
+		row.BackgroundColor3 = THEME.Card
+		row.BorderSizePixel = 0
+		row.Text = ""
+		row.AutoButtonColor = false
+		row.Parent = rightPanel
+		corner(row, 5)
+
+		local lbl = Instance.new("TextLabel")
+		lbl.Size = UDim2.new(1, -46, 1, 0)
+		lbl.Position = UDim2.new(0, 8, 0, 0)
+		lbl.BackgroundTransparency = 1
+		lbl.Text = labelText
+		lbl.Font = Enum.Font.GothamMedium
+		lbl.TextSize = 10
+		lbl.TextColor3 = THEME.Text
+		lbl.TextXAlignment = Enum.TextXAlignment.Left
+		lbl.Parent = row
+
+		local pill = Instance.new("Frame")
+		pill.Size = UDim2.fromOffset(30, 14)
+		pill.Position = UDim2.new(1, -38, 0.5, -7)
+		pill.BorderSizePixel = 0
+		pill.Parent = row
+		corner(pill, 7)
+
+		local knob = Instance.new("Frame")
+		knob.Size = UDim2.fromOffset(10, 10)
+		knob.BackgroundColor3 = THEME.Text
+		knob.BorderSizePixel = 0
+		knob.Parent = pill
+		corner(knob, 5)
+
+		local function refresh()
+			local on = (getter() == true)
+			pill.BackgroundColor3 = on and (activeColor or THEME.Success) or THEME.Input
+			knob.Position = on and UDim2.new(1, -12, 0.5, -5) or UDim2.new(0, 2, 0.5, -5)
 		end
-		refreshBtn()
-		b.MouseButton1Click:Connect(function()
+		refresh()
+		row.MouseButton1Click:Connect(function()
 			setter(not (getter() == true))
-			refreshBtn()
+			refresh()
 			ctx.ConfigManager.ScheduleAutoSave()
 		end)
-		return b
+		return row
 	end
 
 	addRightSection("General")
@@ -1307,58 +1333,8 @@ function HiveBuilderWindow.Open(ctx)
 		end)
 	end
 
-	local function addRightPill(labelText, getter, setter)
-		local row = Instance.new("TextButton")
-		row.Size = UDim2.new(1, 0, 0, 24)
-		row.LayoutOrder = nextROrder()
-		row.BackgroundColor3 = THEME.Card
-		row.BorderSizePixel = 0
-		row.Text = ""
-		row.AutoButtonColor = false
-		row.Parent = rightPanel
-		corner(row, 5)
-
-		local lbl = Instance.new("TextLabel")
-		lbl.Size = UDim2.new(1, -46, 1, 0)
-		lbl.Position = UDim2.new(0, 8, 0, 0)
-		lbl.BackgroundTransparency = 1
-		lbl.Text = labelText
-		lbl.Font = Enum.Font.GothamMedium
-		lbl.TextSize = 10
-		lbl.TextColor3 = THEME.Text
-		lbl.TextXAlignment = Enum.TextXAlignment.Left
-		lbl.Parent = row
-
-		local pill = Instance.new("Frame")
-		pill.Size = UDim2.fromOffset(30, 14)
-		pill.Position = UDim2.new(1, -38, 0.5, -7)
-		pill.BorderSizePixel = 0
-		pill.Parent = row
-		corner(pill, 7)
-
-		local knob = Instance.new("Frame")
-		knob.Size = UDim2.fromOffset(10, 10)
-		knob.BackgroundColor3 = THEME.Text
-		knob.BorderSizePixel = 0
-		knob.Parent = pill
-		corner(knob, 5)
-
-		local function refresh()
-			local on = (getter() == true)
-			pill.BackgroundColor3 = on and THEME.Success or THEME.Input
-			knob.Position = on and UDim2.new(1, -12, 0.5, -5) or UDim2.new(0, 2, 0.5, -5)
-		end
-		refresh()
-		row.MouseButton1Click:Connect(function()
-			setter(not (getter() == true))
-			refresh()
-			ctx.ConfigManager.ScheduleAutoSave()
-		end)
-	end
-
-	addRightPill("Require Gifted", function() return cfg.FreeRollRequireGifted == true end, function(v) cfg.FreeRollRequireGifted = v end)
-	addRightPill("Skip Duplicates", function() return cfg.FreeRollSkipDupes == true end, function(v) cfg.FreeRollSkipDupes = v end)
-
+	addRightToggle("Require Gifted", function() return cfg.FreeRollRequireGifted == true end, function(v) cfg.FreeRollRequireGifted = v end)
+	addRightToggle("Skip Duplicates", function() return cfg.FreeRollSkipDupes == true end, function(v) cfg.FreeRollSkipDupes = v end)
 	addRightToggle("Free Roll (Sacrifice Only)", function() return cfg.FreeRollMode == true end, function(v) cfg.FreeRollMode = v end, THEME.Accent)
 
 	addRightSection("Fast Roll")
@@ -1471,23 +1447,7 @@ function HiveBuilderWindow.Open(ctx)
 	end)
 
 	addRightSection("Protection")
-	local kfgBtn = Instance.new("TextButton")
-	kfgBtn.Size = UDim2.new(1, 0, 0, 26)
-	kfgBtn.LayoutOrder = nextROrder()
-	kfgBtn.BackgroundColor3 = cfg.KeepFirstGifted and THEME.Success or THEME.Card
-	kfgBtn.BorderSizePixel = 0
-	kfgBtn.Text = "Keep 1st Unique Gifted: " .. (cfg.KeepFirstGifted and "ON" or "OFF")
-	kfgBtn.Font = Enum.Font.GothamMedium
-	kfgBtn.TextSize = 10
-	kfgBtn.TextColor3 = THEME.Text
-	kfgBtn.Parent = rightPanel
-	corner(kfgBtn, 5)
-	kfgBtn.MouseButton1Click:Connect(function()
-		cfg.KeepFirstGifted = not cfg.KeepFirstGifted
-		kfgBtn.BackgroundColor3 = cfg.KeepFirstGifted and THEME.Success or THEME.Card
-		kfgBtn.Text = "Keep 1st Unique Gifted: " .. (cfg.KeepFirstGifted and "ON" or "OFF")
-		ctx.ConfigManager.ScheduleAutoSave()
-	end)
+	addRightToggle("Keep 1st Unique Gifted", function() return cfg.KeepFirstGifted == true end, function(v) cfg.KeepFirstGifted = v end)
 
 	local beeNames = {}
 	for _, b in ipairs(allBees) do table.insert(beeNames, b.name) end
