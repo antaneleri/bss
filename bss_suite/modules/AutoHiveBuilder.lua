@@ -542,7 +542,15 @@ function AutoHiveBuilder.Start()
 		local activeFreeCell = nil
 		local activeBasicCell = nil
 		local rolledAnyFree = false
-		local serverAutoCount = 0
+		local rateLimitedAt = 0
+
+		local receiveAlert = ReplicatedStorage.Events:FindFirstChild("ReceiveAlert")
+		local alertConn = receiveAlert and receiveAlert.OnClientEvent:Connect(function(msg)
+			local ml = tostring(msg or ""):lower()
+			if ml:find("rate") or ml:find("slow") or ml:find("wait") or ml:find("cooldown") then
+				rateLimitedAt = os.clock()
+			end
+		end) or nil
 
 		while AutoHiveBuilder.Running do
 			local snap = HiveData.GetHiveSnapshot(liveStats)
@@ -593,24 +601,24 @@ function AutoHiveBuilder.Start()
 					end
 					applyJellySettings(SINGLE_JELLY_SETTINGS)
 					setStatus(string.format("Clearing Basic [1 RJ] x%d:y%d...", basicSlot.col, basicSlot.row))
-					local newBee, newGifted = useItemOnCell(basicSlot.col, basicSlot.row, "RoyalJelly", liveStats)
+					local newBee, newGifted, rejected = useItemOnCell(basicSlot.col, basicSlot.row, "RoyalJelly", liveStats)
 
 					if not newBee then
 						activeBasicCell = { col = basicSlot.col, row = basicSlot.row }
 						liveStats = State.GetStats()
-						task.wait(0.25)
+						if rejected or (os.clock() - rateLimitedAt) < 1.0 then
+							setStatus("Rate limited, waiting...")
+							task.wait(1.0)
+						else
+							task.wait(0.25)
+						end
 					else
 						if basicSacIdx then
 							table.remove(cfg.SacrificePriority, basicSacIdx)
 							ConfigManager.ScheduleAutoSave()
 							if AutoHiveBuilder.OnSacrificeChanged then pcall(AutoHiveBuilder.OnSacrificeChanged) end
 						end
-
-						serverAutoCount = serverAutoCount + 1
-						if serverAutoCount >= 25 then
-							serverAutoCount = 0
-							liveStats = State.RefreshStats()
-						end
+						liveStats = State.GetStats()
 
 						local giftedCountsNow = getGiftedCounts(HiveData.GetHiveSnapshot(liveStats).bees)
 						local protectedHit = isProtected(newBee, newGifted, giftedCountsNow)
@@ -629,24 +637,24 @@ function AutoHiveBuilder.Start()
 						break
 					end
 					setStatus(string.format("Hatching Basic [x%d:y%d]...", basicSlot.col, basicSlot.row))
-					local gotBee, gotGifted = useItemOnCell(basicSlot.col, basicSlot.row, "Basic", liveStats)
+					local gotBee, gotGifted, rejected = useItemOnCell(basicSlot.col, basicSlot.row, "Basic", liveStats)
 
 					if not gotBee then
 						activeBasicCell = { col = basicSlot.col, row = basicSlot.row }
 						liveStats = State.GetStats()
-						task.wait(0.25)
+						if rejected or (os.clock() - rateLimitedAt) < 1.0 then
+							setStatus("Rate limited, waiting...")
+							task.wait(1.0)
+						else
+							task.wait(0.25)
+						end
 					else
 						if basicSacIdx then
 							table.remove(cfg.SacrificePriority, basicSacIdx)
 							ConfigManager.ScheduleAutoSave()
 							if AutoHiveBuilder.OnSacrificeChanged then pcall(AutoHiveBuilder.OnSacrificeChanged) end
 						end
-
-						serverAutoCount = serverAutoCount + 1
-						if serverAutoCount >= 25 then
-							serverAutoCount = 0
-							liveStats = State.RefreshStats()
-						end
+						liveStats = State.GetStats()
 
 						if gotBee == "Basic" and gotGifted then
 							activeBasicCell = nil
@@ -731,27 +739,26 @@ function AutoHiveBuilder.Start()
 				or "Single"
 
 			setStatus(string.format("Rolling [%s] x%d:y%d...", modeTag, targetCell.col, targetCell.row))
-			local newBee, newGifted = useItemOnCell(targetCell.col, targetCell.row, eggType, liveStats)
+			local newBee, newGifted, rejected = useItemOnCell(targetCell.col, targetCell.row, eggType, liveStats)
 
 			if not newBee then
-				activeFreeCell = nil
-				liveStats = State.RefreshStats()
-				task.wait(0.25)
+				if not cfg.FreeRollMode then
+					activeFreeCell = nil
+				end
+				liveStats = State.GetStats()
+				if rejected or (os.clock() - rateLimitedAt) < 1.0 then
+					setStatus("Rate limited, waiting...")
+					task.wait(1.0)
+				else
+					task.wait(0.25)
+				end
 			else
 				if sacIdx then
 					table.remove(cfg.SacrificePriority, sacIdx)
 					ConfigManager.ScheduleAutoSave()
 					if AutoHiveBuilder.OnSacrificeChanged then pcall(AutoHiveBuilder.OnSacrificeChanged) end
 				end
-
-				-- Sync RJ balance periodically during server Auto-Jelly without blocking every roll
-				if isServerAuto then
-					serverAutoCount = serverAutoCount + 1
-					if serverAutoCount >= 15 then
-						serverAutoCount = 0
-						liveStats = State.RefreshStats()
-					end
-				end
+				liveStats = State.GetStats()
 
 				local wantGifted = newGifted and (remGifted[newBee] or 0) > 0
 				local wantNormal = (remNormal[newBee] or 0) > 0
@@ -812,9 +819,13 @@ function AutoHiveBuilder.Start()
 				end
 			end
 
-			task.wait(math.max(0.05, tonumber(cfg.DelayBetweenRolls) or 0.25))
+			if (os.clock() - rateLimitedAt) < 0.8 then
+				task.wait(0.8)
+			end
+			task.wait(math.max(0.05, tonumber(cfg.DelayBetweenRolls) or 0.45))
 		end
 
+		if alertConn then alertConn:Disconnect() end
 		resetJellySettings()
 		AutoHiveBuilder.Running = false
 	end)
