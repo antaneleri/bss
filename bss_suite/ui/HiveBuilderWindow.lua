@@ -1177,6 +1177,65 @@ function HiveBuilderWindow.Open(ctx)
 	end)
 
 	addRightToggle("Smart Roll (Auto-Jelly)", function() return cfg.SmartRoll ~= false end, function(v) cfg.SmartRoll = v end)
+
+	local delayRow = Instance.new("Frame")
+	delayRow.Size = UDim2.new(1, 0, 0, 24)
+	delayRow.LayoutOrder = nextROrder()
+	delayRow.BackgroundColor3 = THEME.Card
+	delayRow.BorderSizePixel = 0
+	delayRow.Parent = rightPanel
+	corner(delayRow, 5)
+
+	local delayLbl = Instance.new("TextLabel")
+	delayLbl.Size = UDim2.new(1, -56, 1, 0)
+	delayLbl.Position = UDim2.new(0, 8, 0, 0)
+	delayLbl.BackgroundTransparency = 1
+	delayLbl.Font = Enum.Font.GothamMedium
+	delayLbl.TextSize = 10
+	delayLbl.TextColor3 = THEME.Text
+	delayLbl.TextXAlignment = Enum.TextXAlignment.Left
+	delayLbl.Parent = delayRow
+
+	local function refreshDelayLbl()
+		delayLbl.Text = string.format("Roll Delay: %.2fs", tonumber(cfg.DelayBetweenRolls) or 0.45)
+	end
+	refreshDelayLbl()
+
+	local dMinus = Instance.new("TextButton")
+	dMinus.Size = UDim2.fromOffset(22, 18)
+	dMinus.Position = UDim2.new(1, -50, 0.5, -9)
+	dMinus.BackgroundColor3 = THEME.Input
+	dMinus.BorderSizePixel = 0
+	dMinus.Text = "-"
+	dMinus.Font = Enum.Font.GothamBold
+	dMinus.TextSize = 11
+	dMinus.TextColor3 = THEME.Text
+	dMinus.Parent = delayRow
+	corner(dMinus, 4)
+
+	local dPlus = Instance.new("TextButton")
+	dPlus.Size = UDim2.fromOffset(22, 18)
+	dPlus.Position = UDim2.new(1, -25, 0.5, -9)
+	dPlus.BackgroundColor3 = THEME.Input
+	dPlus.BorderSizePixel = 0
+	dPlus.Text = "+"
+	dPlus.Font = Enum.Font.GothamBold
+	dPlus.TextSize = 11
+	dPlus.TextColor3 = THEME.Text
+	dPlus.Parent = delayRow
+	corner(dPlus, 4)
+
+	dMinus.MouseButton1Click:Connect(function()
+		cfg.DelayBetweenRolls = math.max(0.10, math.round(((tonumber(cfg.DelayBetweenRolls) or 0.45) - 0.05) * 100) / 100)
+		refreshDelayLbl()
+		ctx.ConfigManager.ScheduleAutoSave()
+	end)
+	dPlus.MouseButton1Click:Connect(function()
+		cfg.DelayBetweenRolls = math.min(2.00, math.round(((tonumber(cfg.DelayBetweenRolls) or 0.45) + 0.05) * 100) / 100)
+		refreshDelayLbl()
+		ctx.ConfigManager.ScheduleAutoSave()
+	end)
+
 	addRightSection("Free Roll")
 	-- Free Roll: Until Rarity dropdown (None / Legendary / Mythic)
 	local freeUntilOpts = { "None", "Legendary", "Mythic" }
