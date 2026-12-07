@@ -70,7 +70,7 @@ local function createHexCell(parent, cx, cy, hexH, fillColor, edgeColor)
 	container.Parent = parent
 
 	local outerRects, innerRects, edgeStrips = {}, {}, {}
-	local border = 3
+	local border = 2
 	local outerS = math.round(hexH / 1.73205)
 	local innerH = hexH - border * 2
 	local innerS = math.round(innerH / 1.73205)
@@ -99,6 +99,28 @@ local function createHexCell(parent, cx, cy, hexH, fillColor, edgeColor)
 		table.insert(innerRects, inn)
 	end
 
+	-- Outer board-colored mask prevents square face corners from poking outside the hex
+	local rm = hexH * 0.5 + 2
+	local rmx, rmy = rm * 0.866025, rm * 0.5
+	for _, md in ipairs({
+		{ 0, -rm, 0 },
+		{ 0, rm, 0 },
+		{ rmx, -rmy, 60 },
+		{ -rmx, rmy, 60 },
+		{ rmx, rmy, -60 },
+		{ -rmx, -rmy, -60 },
+	}) do
+		local mask = Instance.new("Frame")
+		mask.Size = UDim2.fromOffset(16, 4)
+		mask.Position = UDim2.new(0.5, math.round(md[1]), 0.5, math.round(md[2]))
+		mask.AnchorPoint = Vector2.new(0.5, 0.5)
+		mask.Rotation = md[3]
+		mask.BackgroundColor3 = THEME.HiveBg
+		mask.BorderSizePixel = 0
+		mask.ZIndex = 4
+		mask.Parent = container
+	end
+
 	local r = (hexH - border) * 0.5
 	local rx, ry = r * 0.866025, r * 0.5
 	local stripDefs = {
@@ -117,7 +139,7 @@ local function createHexCell(parent, cx, cy, hexH, fillColor, edgeColor)
 		strip.Rotation = sd[3]
 		strip.BackgroundColor3 = edgeColor
 		strip.BorderSizePixel = 0
-		strip.ZIndex = 4
+		strip.ZIndex = 5
 		strip.Parent = container
 		table.insert(edgeStrips, strip)
 	end
@@ -126,7 +148,7 @@ local function createHexCell(parent, cx, cy, hexH, fillColor, edgeColor)
 	hitbox.Size = UDim2.fromScale(1, 1)
 	hitbox.BackgroundTransparency = 1
 	hitbox.Text = ""
-	hitbox.ZIndex = 6
+	hitbox.ZIndex = 7
 	hitbox.Parent = container
 
 	local function setColors(newFill, newEdge)
@@ -303,21 +325,12 @@ function HiveBuilderWindow.Open(ctx)
 	corner(slotCounterLbl, 4)
 
 	local hiveBoard = Instance.new("Frame")
-	hiveBoard.Size = UDim2.fromOffset(224, 424)
-	hiveBoard.Position = UDim2.new(0.5, -112, 0, 60)
-	hiveBoard.BackgroundColor3 = Color3.new(1, 1, 1)
+	hiveBoard.Size = UDim2.fromOffset(206, 426)
+	hiveBoard.Position = UDim2.new(0.5, -103, 0, 58)
+	hiveBoard.BackgroundColor3 = THEME.HiveBg
 	hiveBoard.BorderSizePixel = 0
 	hiveBoard.Parent = centerPanel
 	corner(hiveBoard, 10)
-
-	local hiveGrad = Instance.new("UIGradient")
-	hiveGrad.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, THEME.HiveBgEdge),
-		ColorSequenceKeypoint.new(0.5, THEME.HiveBg),
-		ColorSequenceKeypoint.new(1, THEME.HiveBgEdge),
-	})
-	hiveGrad.Rotation = 90
-	hiveGrad.Parent = hiveBoard
 
 	local plannedPanel = Instance.new("ScrollingFrame")
 	plannedPanel.Size = UDim2.fromOffset(264, 424)
@@ -908,10 +921,10 @@ function HiveBuilderWindow.Open(ctx)
 	local function buildHexBoardOnce()
 		if next(hexSlots) ~= nil then return end
 		local hexH = 36
-		local dy = 38
-		local dx = 33
-		local startX = 46
-		local bottomY = 390
+		local dy = 40
+		local dx = 35
+		local startX = 33
+		local bottomY = 403
 		local idx = 0
 
 		for row = 1, 10 do
@@ -926,7 +939,7 @@ function HiveBuilderWindow.Open(ctx)
 				local hex, hitbox, setHexColors = createHexCell(hiveBoard, cx, cy, hexH, THEME.HexFill, THEME.HexEdge)
 
 				local img = Instance.new("ImageLabel")
-				img.Size = UDim2.fromOffset(26, 26)
+				img.Size = UDim2.fromOffset(32, 32)
 				img.Position = UDim2.fromScale(0.5, 0.5)
 				img.AnchorPoint = Vector2.new(0.5, 0.5)
 				img.ScaleType = Enum.ScaleType.Fit
@@ -936,15 +949,15 @@ function HiveBuilderWindow.Open(ctx)
 				img.Parent = hex
 
 				local lvlLbl = Instance.new("TextLabel")
-				lvlLbl.Size = UDim2.fromOffset(14, 12)
-				lvlLbl.Position = UDim2.fromScale(0.12, 0.5)
+				lvlLbl.Size = UDim2.fromOffset(18, 14)
+				lvlLbl.Position = UDim2.fromScale(0.15, 0.52)
 				lvlLbl.AnchorPoint = Vector2.new(0, 0.5)
 				lvlLbl.BackgroundTransparency = 1
 				lvlLbl.Font = Enum.Font.GothamBold
-				lvlLbl.TextSize = 8
+				lvlLbl.TextSize = 10
 				lvlLbl.TextStrokeTransparency = 0.55
 				lvlLbl.TextXAlignment = Enum.TextXAlignment.Left
-				lvlLbl.ZIndex = 5
+				lvlLbl.ZIndex = 6
 				lvlLbl.Visible = false
 				lvlLbl.Parent = hex
 
