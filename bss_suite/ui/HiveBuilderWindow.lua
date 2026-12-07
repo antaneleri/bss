@@ -5,7 +5,11 @@ local CoreGui = game:GetService("CoreGui")
 local HiveBuilderWindow = {}
 local builderGui = nil
 
-Hover      = Color3.fromRGB(52, 58, 74),
+local THEME = {
+	Bg       = Color3.fromRGB(22, 24, 30),
+	Surface  = Color3.fromRGB(28, 31, 39),
+	Card     = Color3.fromRGB(35, 39, 49),
+	Hover      = Color3.fromRGB(52, 58, 74),
 	Input      = Color3.fromRGB(25, 28, 35),
 	HexFill    = Color3.fromRGB(76, 56, 18),
 	LockedFill = Color3.fromRGB(42, 36, 28),
