@@ -12,6 +12,15 @@ local PlayerSettingsEvent = ReplicatedStorage.Events:FindFirstChild("PlayerSetti
 
 local RARITY_RANK = { Common = 1, Rare = 2, Epic = 3, Legendary = 4, Mythic = 5, Event = 6 }
 
+local SINGLE_JELLY_SETTINGS = {
+	RollToLegendary = false,
+	RollToMythic = false,
+	RollToGifted = false,
+	RollToMutation = false,
+	RollToBeeType = false,
+	RollToBeeTypeIgnoreHigher = false,
+}
+
 local AutoHiveBuilder = {
 	Running = false,
 	Status = "Idle",
@@ -519,6 +528,7 @@ function AutoHiveBuilder.Start()
 		local liveStats = State.RefreshStats()
 		local cfg = Config.AutoHiveBuilder
 		local activeFreeCell = nil
+		local activeBasicCell = nil
 		local rolledAnyFree = false
 		local serverAutoCount = 0
 
@@ -539,6 +549,108 @@ function AutoHiveBuilder.Start()
 				setStatus("Build complete!")
 				break
 			end
+
+			if not cfg.FreeRollMode and (remGifted["Basic"] or 0) > 0 then
+				local basicSlot, basicSacIdx = nil, nil
+				if activeBasicCell then
+					for _, cell in ipairs(snap.bees) do
+						if cell.col == activeBasicCell.col and cell.row == activeBasicCell.row then
+							basicSlot = cell
+							break
+						end
+					end
+					if not basicSlot then
+						activeBasicCell = nil
+					end
+				end
+
+				if not basicSlot then
+					basicSlot = targetCell
+					basicSacIdx = sacIdx
+				end
+
+				if not basicSlot then
+					setStatus("No replaceable cells")
+					break
+				end
+
+				if basicSlot.beeType == "Basic" and not basicSlot.gifted then
+					if (liveStats.Eggs and liveStats.Eggs.RoyalJelly or 0) <= 0 then
+						setStatus("Out of RoyalJelly")
+						break
+					end
+					applyJellySettings(SINGLE_JELLY_SETTINGS)
+					setStatus(string.format("Clearing Basic [1 RJ] x%d:y%d...", basicSlot.col, basicSlot.row))
+					local newBee, newGifted = useItemOnCell(basicSlot.col, basicSlot.row, "RoyalJelly", liveStats)
+
+					if not newBee then
+						activeBasicCell = nil
+						liveStats = State.RefreshStats()
+						task.wait(0.25)
+					else
+						if basicSacIdx then
+							table.remove(cfg.SacrificePriority, basicSacIdx)
+							ConfigManager.ScheduleAutoSave()
+							if AutoHiveBuilder.OnSacrificeChanged then pcall(AutoHiveBuilder.OnSacrificeChanged) end
+						end
+
+						serverAutoCount = serverAutoCount + 1
+						if serverAutoCount >= 25 then
+							serverAutoCount = 0
+							liveStats = State.RefreshStats()
+						end
+
+						local giftedCountsNow = getGiftedCounts(HiveData.GetHiveSnapshot(liveStats).bees)
+						local protectedHit = isProtected(newBee, newGifted, giftedCountsNow)
+						local wantBee = (newGifted and (remGifted[newBee] or 0) > 0) or ((remNormal[newBee] or 0) > 0)
+
+						if protectedHit or wantBee then
+							activeBasicCell = nil
+							setStatus(string.format("Kept %s%s at [x%d:y%d]", newGifted and "Gifted " or "", newBee, basicSlot.col, basicSlot.row))
+						else
+							activeBasicCell = { col = basicSlot.col, row = basicSlot.row }
+						end
+					end
+				else
+					if (liveStats.Eggs and liveStats.Eggs.Basic or 0) <= 0 then
+						setStatus("Out of Basic Eggs")
+						break
+					end
+					setStatus(string.format("Hatching Basic [x%d:y%d]...", basicSlot.col, basicSlot.row))
+					local gotBee, gotGifted = useItemOnCell(basicSlot.col, basicSlot.row, "Basic", liveStats)
+
+					if not gotBee then
+						activeBasicCell = nil
+						liveStats = State.RefreshStats()
+						task.wait(0.25)
+					else
+						if basicSacIdx then
+							table.remove(cfg.SacrificePriority, basicSacIdx)
+							ConfigManager.ScheduleAutoSave()
+							if AutoHiveBuilder.OnSacrificeChanged then pcall(AutoHiveBuilder.OnSacrificeChanged) end
+						end
+
+						serverAutoCount = serverAutoCount + 1
+						if serverAutoCount >= 25 then
+							serverAutoCount = 0
+							liveStats = State.RefreshStats()
+						end
+
+						if gotBee == "Basic" and gotGifted then
+							activeBasicCell = nil
+							setStatus(string.format("Got Gifted Basic at [x%d:y%d]!", basicSlot.col, basicSlot.row))
+						else
+							activeBasicCell = { col = basicSlot.col, row = basicSlot.row }
+						end
+					end
+				end
+
+				task.wait(math.max(0.05, tonumber(cfg.DelayBetweenRolls) or 0.25))
+				continue
+			else
+				activeBasicCell = nil
+			end
+
 			if not targetCell then
 				if cfg.FreeRollMode then
 					if rolledAnyFree and #cfg.SacrificePriority == 0 then
