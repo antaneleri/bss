@@ -631,8 +631,23 @@ function AutoHiveBuilder.Start()
 
 				local wantGifted = newGifted and (remGifted[newBee] or 0) > 0
 				local wantNormal = (remNormal[newBee] or 0) > 0
-				local giftedCounts = getGiftedCounts(HiveData.GetHiveSnapshot(liveStats).bees)
+				local snapNow = HiveData.GetHiveSnapshot(liveStats)
+				local giftedCounts = getGiftedCounts(snapNow.bees)
 				local protectedHit = isProtected(newBee, newGifted, giftedCounts)
+				local isDuplicate = false
+				if cfg.FreeRollSkipDupes then
+					if newGifted then
+						isDuplicate = (giftedCounts[newBee] or 0) > 1
+					else
+						local totalCount = 0
+						for _, c in ipairs(snapNow.bees) do
+							if c.beeType == newBee then
+								totalCount = totalCount + 1
+							end
+						end
+						isDuplicate = totalCount > 1
+					end
+				end
 				local fastTarget = (cfg.FastRoll and jellyDesired and type(jellyDesired.RollToBeeType) == "string" and jellyDesired.RollToBeeType ~= "") and jellyDesired.RollToBeeType or nil
 				local fastHit = fastTarget and (newBee == fastTarget)
 
@@ -649,6 +664,9 @@ function AutoHiveBuilder.Start()
 						local rk = RARITY_RANK[HiveData.GetRarity(newBee)] or 1
 						local minRk = (untilMode == "Mythic" and 5) or (untilMode == "Legendary" and 4) or 1
 						local goalOk = (rk >= minRk) and (not reqGifted or newGifted)
+						if cfg.FreeRollSkipDupes and isDuplicate and not protectedHit then
+							goalOk = false
+						end
 						freeDone = goalOk or protectedHit
 					else
 						freeDone = protectedHit
