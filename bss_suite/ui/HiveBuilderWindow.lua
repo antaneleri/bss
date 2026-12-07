@@ -5,32 +5,22 @@ local CoreGui = game:GetService("CoreGui")
 local HiveBuilderWindow = {}
 local builderGui = nil
 
-local THEME = {
-	Bg       = Color3.fromRGB(22, 24, 30),
-	Surface  = Color3.fromRGB(28, 31, 39),
-	Card     = Color3.fromRGB(35, 39, 49),
-	Hover    = Color3.fromRGB(52, 58, 74),
-	Input    = Color3.fromRGB(25, 28, 35),
-	HiveBg     = Color3.fromRGB(122, 92, 24),
-	HiveBgEdge = Color3.fromRGB(108, 80, 20),
-	HiveWall   = Color3.fromRGB(138, 102, 26),
+Hover      = Color3.fromRGB(52, 58, 74),
+	Input      = Color3.fromRGB(25, 28, 35),
 	HexFill    = Color3.fromRGB(76, 56, 18),
-	HexEdge    = Color3.fromRGB(98, 72, 20),
 	LockedFill = Color3.fromRGB(42, 36, 28),
-	LockedEdge = Color3.fromRGB(78, 66, 44),
-	BeeEdge    = Color3.fromRGB(98, 72, 20),
 	HoverEdge  = Color3.fromRGB(215, 225, 255),
-	GiftedBg   = Color3.fromRGB(126, 98, 34),
 	Accent     = Color3.fromRGB(196, 167, 114),
 	Gifted     = Color3.fromRGB(246, 214, 44),
-	Text     = Color3.fromRGB(214, 219, 230),
-	Muted    = Color3.fromRGB(134, 142, 160),
-	Success  = Color3.fromRGB(98, 168, 132),
-	Danger   = Color3.fromRGB(184, 96, 98),
+	Text       = Color3.fromRGB(214, 219, 230),
+	Muted      = Color3.fromRGB(134, 142, 160),
+	Success    = Color3.fromRGB(98, 168, 132),
+	Danger     = Color3.fromRGB(184, 96, 98),
 }
 
-local HEX_GIFTED_ASSET = "rbxassetid://87109410430117"
-local HEX_NORMAL_ASSET = "rbxassetid://85733586417558"
+local HEX_FILL_ASSET   = "rbxassetid://138694349313273"
+local HEX_GIFTED_ASSET = "rbxassetid://108163761292934"
+local HEX_NORMAL_ASSET = "rbxassetid://127562573562297"
 
 local function corner(p, r)
 	local c = Instance.new("UICorner")
@@ -63,7 +53,7 @@ local function formatMutas(m)
 	return table.concat(p, ", ")
 end
 
--- Flat-top hexagon cell using pre-rendered Figma frame assets (100 x 86.6)
+-- Pure image-based flat-top hexagon cell (zero rotated frames)
 local function createHexCell(parent, cx, cy, hexH, fillColor)
 	local outerW = math.ceil(hexH * 1.1547)
 	local container = Instance.new("Frame")
@@ -73,43 +63,36 @@ local function createHexCell(parent, cx, cy, hexH, fillColor)
 	container.BackgroundTransparency = 1
 	container.Parent = parent
 
-	local innerRects = {}
-	local innerH = hexH - 4
-	local innerS = math.floor(innerH / 1.73205)
-	for _, angle in ipairs({ 0, 60, -60 }) do
-		local inn = Instance.new("Frame")
-		inn.Size = UDim2.fromOffset(innerS, innerH)
-		inn.Position = UDim2.fromScale(0.5, 0.5)
-		inn.AnchorPoint = Vector2.new(0.5, 0.5)
-		inn.Rotation = angle
-		inn.BackgroundColor3 = fillColor
-		inn.BorderSizePixel = 0
-		inn.ZIndex = 1
-		inn.Parent = container
-		table.insert(innerRects, inn)
-	end
+	local fillImg = Instance.new("ImageLabel")
+	fillImg.Size = UDim2.fromScale(1, 1)
+	fillImg.BackgroundTransparency = 1
+	fillImg.ScaleType = Enum.ScaleType.Stretch
+	fillImg.Image = HEX_FILL_ASSET
+	fillImg.ImageColor3 = fillColor
+	fillImg.ZIndex = 1
+	fillImg.Parent = container
 
-	local hexFrameImg = Instance.new("ImageLabel")
-	hexFrameImg.Size = UDim2.fromScale(1, 1)
-	hexFrameImg.BackgroundTransparency = 1
-	hexFrameImg.ScaleType = Enum.ScaleType.Stretch
-	hexFrameImg.Image = HEX_NORMAL_ASSET
-	hexFrameImg.ImageColor3 = Color3.new(1, 1, 1)
-	hexFrameImg.ZIndex = 3
-	hexFrameImg.Parent = container
+	local borderImg = Instance.new("ImageLabel")
+	borderImg.Size = UDim2.fromScale(1, 1)
+	borderImg.BackgroundTransparency = 1
+	borderImg.ScaleType = Enum.ScaleType.Stretch
+	borderImg.Image = HEX_NORMAL_ASSET
+	borderImg.ImageColor3 = Color3.new(1, 1, 1)
+	borderImg.ZIndex = 3
+	borderImg.Parent = container
 
 	local hitbox = Instance.new("TextButton")
 	hitbox.Size = UDim2.fromScale(1, 1)
 	hitbox.BackgroundTransparency = 1
 	hitbox.Text = ""
-	hitbox.ZIndex = 6
+	hitbox.ZIndex = 5
 	hitbox.Parent = container
 
-	local function setVisual(newFill, assetId, imgColor, imgTrans)
-		for _, f in ipairs(innerRects) do f.BackgroundColor3 = newFill end
-		hexFrameImg.Image = assetId or HEX_NORMAL_ASSET
-		hexFrameImg.ImageColor3 = imgColor or Color3.new(1, 1, 1)
-		hexFrameImg.ImageTransparency = imgTrans or 0
+	local function setVisual(newFill, borderAsset, imgColor, imgTrans)
+		fillImg.ImageColor3 = newFill
+		borderImg.Image = borderAsset or HEX_NORMAL_ASSET
+		borderImg.ImageColor3 = imgColor or Color3.new(1, 1, 1)
+		borderImg.ImageTransparency = imgTrans or 0
 	end
 
 	return container, hitbox, setVisual
