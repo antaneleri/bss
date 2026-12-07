@@ -65,6 +65,21 @@ function State.RefreshStats()
 	return latestStats or StatCache:Get()
 end
 
+function State.ApplyConstructResult(itemName, newEggCount, newHoneycomb)
+	local stats = latestStats or StatCache:Get()
+	if type(stats) == "table" then
+		if type(stats.Eggs) == "table" and itemName and type(newEggCount) == "number" then
+			stats.Eggs[itemName] = newEggCount
+		end
+		if type(newHoneycomb) == "table" then
+			stats.Honeycomb = newHoneycomb
+			latestStats = stats
+			table.clear(cellPatches)
+		end
+	end
+	return stats
+end
+
 function State.TrackConnection(conn)
 	if conn then
 		table.insert(State.Connections, conn)
