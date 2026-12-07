@@ -1726,20 +1726,6 @@ function HiveBuilderWindow.Open(ctx)
 		end)
 	end
 
-	local function syncWithServerAsync()
-		task.spawn(function()
-			ctx.State.RefreshStats()
-			if builderGui and builderGui.Enabled and not ctx.AutoHiveBuilder.Running then
-				snap = ctx.HiveData.GetHiveSnapshot()
-				if next(cfg.TargetBees) == nil and #snap.bees > 0 then
-					syncTargetsFromHive(snap)
-				end
-				renderHiveGrid()
-				updateBeeCounters()
-			end
-		end)
-	end
-
 	ctx.State.TrackConnection(gui:GetPropertyChangedSignal("Enabled"):Connect(function()
 		if gui.Enabled then
 			renderHiveGrid()
