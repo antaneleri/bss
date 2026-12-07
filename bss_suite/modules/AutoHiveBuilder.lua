@@ -485,31 +485,43 @@ local function useItemOnCell(col, row, itemName, liveStats)
 		end
 	end)
 
-	local ok = pcall(function()
-		ConstructEvent:InvokeServer(col, row, itemName, 1, false)
+	local ok, newEggCount, rollSuccess, newHoneycomb = pcall(function()
+		return ConstructEvent:InvokeServer(col, row, itemName, 1, false)
 	end)
 
-	local t0 = os.clock()
-	while ok and not done and (os.clock() - t0) < 2.0 do
-		task.wait(0.03)
+	if ok and rollSuccess then
+		local t0 = os.clock()
+		while not done and (os.clock() - t0) < 0.5 do
+			task.wait(0.02)
+		end
 	end
 	if conn then conn:Disconnect() end
 
-	if ok and gotBee then
-		State.PatchCell(col, row, gotBee, gotGifted)
-		if liveStats and liveStats.Eggs and liveStats.Eggs[itemName] then
-			liveStats.Eggs[itemName] = math.max(0, liveStats.Eggs[itemName] - 1)
+	if ok and rollSuccess then
+		State.ApplyConstructResult(itemName, newEggCount, newHoneycomb)
+		if not gotBee and type(newHoneycomb) == "table" then
+			local colTbl = newHoneycomb["x" .. tostring(col)]
+			local cellTbl = type(colTbl) == "table" and colTbl["y" .. tostring(row)]
+			if type(cellTbl) == "table" and (cellTbl.Type or cellTbl.Bee) then
+				gotBee = cleanBeeName(cellTbl.Type or cellTbl.Bee)
+				gotGifted = (cellTbl.Gifted == true)
+				if type(cellTbl.Traits) == "table" then
+					for _, tr in pairs(cellTbl.Traits) do
+						if tr == "Gifted" then gotGifted = true end
+					end
+				end
+			end
+		end
+		if gotBee then
+			State.PatchCell(col, row, gotBee, gotGifted)
 		end
 		if AutoHiveBuilder.OnHiveChanged then
 			pcall(AutoHiveBuilder.OnHiveChanged, col, row, gotBee, gotGifted)
 		end
-	elseif ok then
-		State.RefreshStats()
-		if AutoHiveBuilder.OnHiveChanged then
-			pcall(AutoHiveBuilder.OnHiveChanged, col, row, nil, false)
-		end
+		return gotBee, gotGifted, false
 	end
-	return gotBee, gotGifted
+
+	return nil, false, true
 end
 
 function AutoHiveBuilder.Start()
