@@ -12,7 +12,7 @@ return {
 
 	AutoHiveBuilder = {
 		EggType = "RoyalJelly", -- "RoyalJelly" or "StarJelly"
-		DelayBetweenRolls = 0.25,
+		DelayBetweenRolls = 0.45,
 		SmartRoll = true,
 		FreeRollMode = false,
 		FastRoll = false,
