@@ -7,8 +7,31 @@ local StatModifiers = require(ReplicatedStorage:WaitForChild("StatModifiers"))
 
 local HiveData = {}
 local beeDefs = {}
+local eggDefs = {}
+local mutaDefs = {}
 local beeVisuals = {}
 local lastVisualScan = 0
+
+do
+	local eggMod = ReplicatedStorage:FindFirstChild("EggTypes")
+	if eggMod and eggMod:IsA("ModuleScript") then
+		local ok, mod = pcall(require, eggMod)
+		if ok and type(mod) == "table" then
+			eggDefs = (type(mod.GetTypes) == "function" and select(2, pcall(mod.GetTypes))) or mod
+		end
+	end
+
+	local bmMod = ReplicatedStorage.BeeStats:FindFirstChild("BeeMutations")
+	if bmMod and bmMod:IsA("ModuleScript") then
+		local ok, mod = pcall(require, bmMod)
+		if ok and type(mod) == "table" and type(mod.GetMutationTypes) == "function" then
+			local okT, resT = pcall(mod.GetMutationTypes)
+			if okT and type(resT) == "table" then
+				mutaDefs = resT
+			end
+		end
+	end
+end
 
 -- Load ONLY BeeTypes (exclude Beequips)
 do
@@ -108,6 +131,7 @@ function HiveData.GetHiveSnapshot(customStats)
 							level = lvl,
 							bond = bond,
 							mutas = v.Mutas,
+							radiation = v.Radiation,
 							treatsNeeded = treatsNeeded,
 						})
 					end
@@ -330,6 +354,85 @@ function HiveData.GetMutationColor(mutas)
 		end
 	end
 	return Color3.fromRGB(200, 220, 255)
+end
+
+function HiveData.IsRadioactive(cell)
+	if type(cell) ~= "table" then return false end
+	local r = cell.radiation
+	if r == true then return true end
+	if type(r) == "number" then
+		if r > 1000000000 then
+			return r > os.time()
+		end
+		return r > 0
+	end
+	return false
+end
+
+function HiveData.GetFavoriteFruit(beeType)
+	local s = tostring(beeType or ""):gsub("^%s*(.-)%s*$", "%1"):gsub("%s+Bee$", "")
+	local def = beeDefs[s] or beeDefs[s .. " Bee"]
+	if not def or def.Rarity == "Event" then return nil end
+	local likes = def.Tastes and def.Tastes.Treats and def.Tastes.Treats.Likes
+	if type(likes) == "table" and likes[1] then
+		return tostring(likes[1])
+	end
+	return nil
+end
+
+function HiveData.GetTreatValue(itemName, beeType)
+	local def = type(eggDefs) == "table" and eggDefs[itemName]
+	local baseVal = (def and tonumber(def.TreatValue)) or 10
+	if beeType then
+		local s = tostring(beeType):gsub("^%s*(.-)%s*$", "%1"):gsub("%s+Bee$", "")
+		local bDef = beeDefs[s] or beeDefs[s .. " Bee"]
+		local likes = bDef and bDef.Tastes and bDef.Tastes.Treats and bDef.Tastes.Treats.Likes
+		if type(likes) == "table" then
+			for _, fav in ipairs(likes) do
+				if fav == itemName then
+					return baseVal * 2
+				end
+			end
+		end
+	end
+	return baseVal
+end
+
+function HiveData.FormatMutationValue(mutaKey, val)
+	local def = mutaDefs[mutaKey]
+	if not def or type(val) ~= "number" then
+		return tostring(val)
+	end
+	if def.Op == "Mul" then
+		return string.format("+%d%%", math.round((val - 1) * 100))
+	elseif (def.Interval or 1) < 1 then
+		return string.format("+%d%%", math.round(val * 100))
+	end
+	return string.format("+%d", math.round(val))
+end
+
+function HiveData.GetMutationDefs()
+	local list = {}
+	for key, def in pairs(mutaDefs) do
+		if type(def) == "table" and def.DisplayName then
+			local suffix = (def.Op == "Mul" or (def.Interval or 1) < 1) and " (%)" or " (+)"
+			local minV = type(def.MinValue) == "table" and def.MinValue[1] or (tonumber(def.MinValue) or 0)
+			local maxV = type(def.MaxValue) == "table" and (def.MaxValue[2] or def.MaxValue[1]) or (tonumber(def.MaxValue) or minV)
+			table.insert(list, {
+				key = key,
+				label = tostring(def.DisplayName) .. suffix,
+				op = def.Op,
+				interval = tonumber(def.Interval) or 1,
+				minVal = minV,
+				maxVal = maxV,
+			})
+		end
+	end
+	table.sort(list, function(a, b)
+		if a.label ~= b.label then return a.label < b.label end
+		return a.key < b.key
+	end)
+	return list
 end
 
 return HiveData
