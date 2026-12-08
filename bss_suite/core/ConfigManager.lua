@@ -54,6 +54,7 @@ local REPLACE_TABLES = {
 	KeepGiftedDupes = true,
 	SacrificePriority = true,
 	EventGiftOrder = true,
+	FeedQueue = true,
 	Weights = true,
 }
 
