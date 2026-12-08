@@ -1203,6 +1203,7 @@ function HiveBuilderWindow.Open(ctx)
 	end)
 
 	addRightToggle("Smart Roll (Auto-Jelly)", function() return cfg.SmartRoll ~= false end, function(v) cfg.SmartRoll = v end)
+	addRightToggle("Auto Star Treat (Events)", function() return cfg.AutoUseStarTreat == true end, function(v) cfg.AutoUseStarTreat = v end)
 
 	local delayRow = Instance.new("Frame")
 	delayRow.Size = UDim2.new(1, 0, 0, 24)
