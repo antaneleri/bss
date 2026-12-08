@@ -7,7 +7,17 @@ return {
 	HiveLevelUp = {
 		EvenFeed = true,
 		ReserveTreats = 0,
-		Delay = 0.35,
+		Delay = 0.45,
+		FeedItem = "Treat",
+		FeedMode = "Evenly",        -- "Evenly", "FixedAmount", "NextLevel", "TargetLevel", "UntilGifted"
+		FixedAmount = 100,
+		FruitBatch = 100,
+		TargetLevel = 15,
+		MutaBitterBatch = 50,
+		MutaUseNeonberry = true,
+		MutaTargetType = "Any",
+		MutaMinValue = 0,
+		FeedQueue = {},             -- Ordered filter rules: { { bee="Any", rarity="Any", gifted="Any", mutation="Any" }, ... }
 	},
 
 	AutoHiveBuilder = {
