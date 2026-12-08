@@ -5,7 +5,7 @@ local UI = Import("ui/Components.lua")
 
 local TAB_PATHS = {
 	"ui/tabs/TeleportTab.lua",
-	"ui/tabs/HiveLevelUpTab.lua",
+	"ui/tabs/FeedTab.lua",
 	"ui/tabs/HiveBuilderTab.lua",
 	"ui/tabs/StickerStackTab.lua",
 	"ui/tabs/AmuletsTab.lua",
