@@ -51,6 +51,14 @@ return {
 		end, UI.THEME.Danger)
 
 		UI.AddSection(page, "Settings")
+		UI.AddToggle(ctx, page, "Show Status HUD",
+			function() return ctx.Config.UI and ctx.Config.UI.ShowStatus ~= false end,
+			function(v)
+				ctx.Config.UI = ctx.Config.UI or {}
+				ctx.Config.UI.ShowStatus = v
+				UI.RefreshAll()
+			end
+		)
 		UI.AddToggle(ctx, page, "Auto-Save Changes",
 			function() return cm.AutoSave end,
 			function(v) cm.SetAutoSave(v) end
