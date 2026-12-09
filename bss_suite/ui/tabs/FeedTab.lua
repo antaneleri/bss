@@ -42,25 +42,6 @@ return {
 			mutaByKey[m.key] = m
 		end
 
-		-- Live Status Bar
-		local statusCard = Instance.new("TextLabel")
-		statusCard.Size = UDim2.new(1, 0, 0, 26)
-		statusCard.LayoutOrder = UI.NextOrder(page)
-		statusCard.BackgroundColor3 = theme.Input
-		statusCard.BorderSizePixel = 0
-		statusCard.Text = "Status: " .. tostring(ctx.HiveLevelUp.Status or "Idle")
-		statusCard.Font = Enum.Font.GothamMedium
-		statusCard.TextSize = 11
-		statusCard.TextColor3 = theme.Accent
-		statusCard.Parent = page
-		UI.AddCorner(statusCard, 6)
-
-		ctx.HiveLevelUp.OnStatusChanged = function(msg)
-			if statusCard and statusCard.Parent then
-				statusCard.Text = "Status: " .. tostring(msg)
-			end
-		end
-
 		-- ========================
 		-- 1. FEED SETTINGS
 		-- ========================
