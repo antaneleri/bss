@@ -124,6 +124,8 @@ local function executeCommand(content)
 	local target = args[2]
 	if not cmd or not target or not isAccountTargeted(target) then return end
 
+	State.SetStatus("Remote", "!" .. cmd .. " " .. tostring(target))
+
 	if cmd == "ping" then
 		RemoteControl.SendWebhook("Pong", "Client is online and listening.", 6465668)
 
