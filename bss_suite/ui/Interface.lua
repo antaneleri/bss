@@ -49,6 +49,62 @@ function Interface.Build(ctx)
 	UI.AddCorner(togglePill, 8)
 	UI.MakeDraggable(ctx, togglePill, togglePill)
 
+	local statusHud = Instance.new("Frame")
+	statusHud.Name = "StatusHUD"
+	statusHud.Size = UDim2.fromOffset(270, 44)
+	statusHud.AnchorPoint = Vector2.new(1, 1)
+	statusHud.Position = UDim2.new(1, -18, 1, -18)
+	statusHud.BackgroundColor3 = theme.Surface
+	statusHud.BorderSizePixel = 0
+	statusHud.Visible = (ctx.Config.UI and ctx.Config.UI.ShowStatus ~= false)
+	statusHud.Parent = gui
+	UI.AddCorner(statusHud, 8)
+	UI.MakeDraggable(ctx, statusHud, statusHud)
+
+	local statusAccent = Instance.new("Frame")
+	statusAccent.Size = UDim2.new(0, 3, 1, -12)
+	statusAccent.Position = UDim2.new(0, 6, 0, 6)
+	statusAccent.BackgroundColor3 = theme.Accent
+	statusAccent.BorderSizePixel = 0
+	statusAccent.Parent = statusHud
+	UI.AddCorner(statusAccent, 2)
+
+	local statusHeader = Instance.new("TextLabel")
+	statusHeader.Size = UDim2.new(1, -22, 0, 14)
+	statusHeader.Position = UDim2.new(0, 15, 0, 5)
+	statusHeader.BackgroundTransparency = 1
+	statusHeader.Text = "STATUS • Suite"
+	statusHeader.Font = Enum.Font.GothamBold
+	statusHeader.TextSize = 10
+	statusHeader.TextColor3 = theme.Muted
+	statusHeader.TextXAlignment = Enum.TextXAlignment.Left
+	statusHeader.Parent = statusHud
+
+	local statusBody = Instance.new("TextLabel")
+	statusBody.Size = UDim2.new(1, -22, 0, 18)
+	statusBody.Position = UDim2.new(0, 15, 0, 20)
+	statusBody.BackgroundTransparency = 1
+	statusBody.Text = "Idle"
+	statusBody.Font = Enum.Font.GothamMedium
+	statusBody.TextSize = 12
+	statusBody.TextColor3 = theme.Text
+	statusBody.TextXAlignment = Enum.TextXAlignment.Left
+	statusBody.TextTruncate = Enum.TextTruncate.AtEnd
+	statusBody.Parent = statusHud
+
+	ctx.State.OnStatusChanged(function(source, text)
+		if statusHud and statusHud.Parent then
+			statusHeader.Text = "STATUS • " .. tostring(source)
+			statusBody.Text = tostring(text)
+		end
+	end)
+
+	UI.OnRefresh(function()
+		if statusHud and statusHud.Parent then
+			statusHud.Visible = (ctx.Config.UI and ctx.Config.UI.ShowStatus ~= false)
+		end
+	end)
+
 	local function toggleMenu()
 		main.Visible = not main.Visible
 	end
