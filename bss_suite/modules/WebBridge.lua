@@ -18,6 +18,7 @@ local WebBridge = {
 
 local httpRequest = request or http_request or (syn and syn.request)
 local syncThread = nil
+local sentCatalog = false
 
 local function setBridgeStatus(msg)
 	WebBridge.StatusText = msg
@@ -138,6 +139,22 @@ local function buildSyncPayload()
 			},
 			bees = beesPayload,
 		},
+		beeCatalog = (function()
+			if sentCatalog then return nil end
+			sentCatalog = true
+			local list = {}
+			for _, b in ipairs(HiveData.GetAllBees()) do
+				local vn = HiveData.GetBeeFaceVisual(b.name, false).bgColor
+				local vg = HiveData.GetBeeFaceVisual(b.name, true).bgColor
+				table.insert(list, {
+					name = b.name,
+					rarity = b.rarity,
+					bg = { math.round(vn.R * 255), math.round(vn.G * 255), math.round(vn.B * 255) },
+					giftedBg = { math.round(vg.R * 255), math.round(vg.G * 255), math.round(vg.B * 255) },
+				})
+			end
+			return list
+		end)(),
 		modules = {
 			builder = {
 				running = AutoHiveBuilder.Running,
@@ -146,8 +163,23 @@ local function buildSyncPayload()
 				eggType = bCfg.EggType,
 				delay = bCfg.DelayBetweenRolls,
 				smartRoll = bCfg.SmartRoll,
-				freeRollMode = bCfg.FreeRollMode,
 				autoStarTreat = bCfg.AutoUseStarTreat,
+				freeRollMode = bCfg.FreeRollMode,
+				freeRollUntil = bCfg.FreeRollUntil,
+				freeRollRequireGifted = bCfg.FreeRollRequireGifted,
+				freeRollSkipDupes = bCfg.FreeRollSkipDupes,
+				fastRoll = bCfg.FastRoll,
+				fastRollBee = bCfg.FastRollBee,
+				fastRollStopHigher = bCfg.FastRollStopHigher,
+				fastRollStopRarity = bCfg.FastRollStopRarity,
+				keepFirstGifted = bCfg.KeepFirstGifted,
+				keepGiftedDupes = bCfg.KeepGiftedDupes,
+				neverSkipBees = bCfg.NeverSkipBees,
+				neverSkipRarities = bCfg.NeverSkipRarities,
+				targetBees = bCfg.TargetBees,
+				hasCustomTargets = bCfg.HasCustomTargets,
+				plannedMilestones = bCfg.PlannedMilestones,
+				sacrificePriority = bCfg.SacrificePriority,
 			},
 			feed = {
 				running = HiveLevelUp.Running,
@@ -198,12 +230,44 @@ local function handleCommand(cmd)
 		AutoHiveBuilder.Stop()
 	elseif action == "builder.setConfig" then
 		local b = Config.AutoHiveBuilder
+		if type(p.eggType) == "string" then b.EggType = p.eggType end
 		if p.autoUseStarTreat ~= nil then b.AutoUseStarTreat = p.autoUseStarTreat == true end
 		if p.smartRoll ~= nil then b.SmartRoll = p.smartRoll == true end
+		if type(p.delayBetweenRolls) == "number" then b.DelayBetweenRolls = math.clamp(p.delayBetweenRolls, 0.1, 2.0) end
 		if p.freeRollMode ~= nil then b.FreeRollMode = p.freeRollMode == true end
-		if type(p.delayBetweenRolls) == "number" then
-			b.DelayBetweenRolls = math.clamp(p.delayBetweenRolls, 0.1, 2.0)
+		if type(p.freeRollUntil) == "string" then b.FreeRollUntil = p.freeRollUntil end
+		if p.freeRollRequireGifted ~= nil then b.FreeRollRequireGifted = p.freeRollRequireGifted == true end
+		if p.freeRollSkipDupes ~= nil then b.FreeRollSkipDupes = p.freeRollSkipDupes == true end
+		if p.fastRoll ~= nil then b.FastRoll = p.fastRoll == true end
+		if type(p.fastRollBee) == "string" then b.FastRollBee = p.fastRollBee end
+		if p.fastRollStopHigher ~= nil then b.FastRollStopHigher = p.fastRollStopHigher == true end
+		if type(p.fastRollStopRarity) == "string" then b.FastRollStopRarity = p.fastRollStopRarity end
+		if p.keepFirstGifted ~= nil then b.KeepFirstGifted = p.keepFirstGifted == true end
+		if type(p.keepGiftedDupes) == "table" then b.KeepGiftedDupes = p.keepGiftedDupes end
+		if type(p.neverSkipBees) == "table" then b.NeverSkipBees = p.neverSkipBees end
+		if type(p.neverSkipRarities) == "table" then b.NeverSkipRarities = p.neverSkipRarities end
+		if type(p.targetBees) == "table" then b.TargetBees = p.targetBees end
+		if p.hasCustomTargets ~= nil then b.HasCustomTargets = p.hasCustomTargets == true end
+		if type(p.plannedMilestones) == "table" then b.PlannedMilestones = p.plannedMilestones end
+		if type(p.sacrificePriority) == "table" then
+			b.SacrificePriority = p.sacrificePriority
+			if AutoHiveBuilder.OnSacrificeChanged then pcall(AutoHiveBuilder.OnSacrificeChanged) end
 		end
+		ConfigManager.ScheduleAutoSave()
+	elseif action == "builder.syncTargets" then
+		local b = Config.AutoHiveBuilder
+		table.clear(b.TargetBees)
+		local snap = HiveData.GetHiveSnapshot(State.RefreshStats())
+		for _, cell in ipairs(snap.bees) do
+			local entry = b.TargetBees[cell.beeType] or { normal = 0, gifted = 0 }
+			if cell.gifted then entry.gifted = entry.gifted + 1 else entry.normal = entry.normal + 1 end
+			b.TargetBees[cell.beeType] = entry
+		end
+		b.HasCustomTargets = false
+		ConfigManager.ScheduleAutoSave()
+	elseif action == "builder.clearTargets" then
+		table.clear(Config.AutoHiveBuilder.TargetBees)
+		Config.AutoHiveBuilder.HasCustomTargets = true
 		ConfigManager.ScheduleAutoSave()
 	elseif action == "feed.setConfig" then
 		local f = Config.HiveLevelUp
@@ -261,6 +325,7 @@ function WebBridge.Start()
 		return
 	end
 
+	sentCatalog = false
 	WebBridge.Running = true
 	setBridgeStatus("Connecting...")
 	syncThread = task.spawn(function()
