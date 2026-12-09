@@ -106,6 +106,7 @@ function AutoAmulet.EvaluatePopup(popup, amuletFrame)
 				end
 			end
 
+			State.SetStatus("Amulet", string.format("%s -> %s%s", incoming.Type, decision, Config.AutoAmulet.DryRun and " (Dry)" or ""))
 			print(string.format("[AutoAmulet] %s -> %s (DryRun=%s)", incoming.Type, decision, tostring(Config.AutoAmulet.DryRun)))
 			if not Config.AutoAmulet.DryRun then
 				local btn = (decision == "Replace") and popup:FindFirstChild("YesButton") or popup:FindFirstChild("NoButton")
