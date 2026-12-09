@@ -44,6 +44,7 @@ local AutoHiveBuilder = Import("modules/AutoHiveBuilder.lua")
 local StickerStack    = Import("modules/StickerStack.lua")
 local AutoAmulet      = Import("modules/AutoAmulet.lua")
 local RemoteControl   = Import("modules/RemoteControl.lua")
+local WebBridge       = Import("modules/WebBridge.lua")
 local Interface       = Import("ui/Interface.lua")
 local HiveBuilderWindow = Import("ui/HiveBuilderWindow.lua")
 
@@ -59,13 +60,14 @@ local Context = {
 	StickerStack    = StickerStack,
 	AutoAmulet      = AutoAmulet,
 	RemoteControl   = RemoteControl,
+	WebBridge       = WebBridge,
 	HiveBuilderWindow = HiveBuilderWindow,
 }
 
 function Context.Unload()
 	Tween.Cancel()
 	AutoAmulet.Stop()
-	RemoteControl.StopPolling()
+	WebBridge.Stop()
 	AutoHiveBuilder.Stop()
 	HiveLevelUp.Stop()
 	State.Cleanup()
@@ -82,10 +84,10 @@ local function applyRuntimeState()
 	else
 		AutoAmulet.Stop()
 	end
-	if Config.Remote.AutoConnect then
-		RemoteControl.StartPolling()
+	if Config.WebDashboard and Config.WebDashboard.Enabled then
+		WebBridge.Start()
 	else
-		RemoteControl.StopPolling()
+		WebBridge.Stop()
 	end
 end
 
