@@ -7,10 +7,13 @@ local State = {
 	LocalPlayer = Players.LocalPlayer,
 	Connections = {},
 	Instances = {},
+	CurrentStatusSource = "Suite",
+	CurrentStatusText = "Idle",
 }
 
 local latestStats = nil
 local cellPatches = {}
+local statusListeners = {}
 local popupTrackerStarted = false
 
 local function cleanBee(name)
@@ -118,10 +121,28 @@ function State.ClickButton(btn)
 	return false
 end
 
+function State.SetStatus(source, text)
+	State.CurrentStatusSource = tostring(source or "Suite")
+	State.CurrentStatusText = tostring(text or "Idle")
+	for _, fn in ipairs(statusListeners) do
+		pcall(fn, State.CurrentStatusSource, State.CurrentStatusText)
+	end
+end
+
+function State.OnStatusChanged(fn)
+	if type(fn) == "function" then
+		table.insert(statusListeners, fn)
+		pcall(fn, State.CurrentStatusSource, State.CurrentStatusText)
+	end
+end
+
 function State.Cleanup()
 	popupTrackerStarted = false
 	latestStats = nil
 	table.clear(cellPatches)
+	table.clear(statusListeners)
+	State.CurrentStatusSource = "Suite"
+	State.CurrentStatusText = "Idle"
 	for _, conn in ipairs(State.Connections) do
 		pcall(function() conn:Disconnect() end)
 	end
