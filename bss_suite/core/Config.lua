@@ -136,6 +136,13 @@ return {
 		},
 	},
 	
+	WebDashboard = {
+		Enabled = false,
+		ServerUrl = "http://127.0.0.1:3000",
+		AuthToken = "",
+		SyncInterval = 2,
+	},
+
 	Remote = {
 		WebhookUrl = "",
 		BotToken = "",          -- Optional: Discord Bot Token to read commands from channel
