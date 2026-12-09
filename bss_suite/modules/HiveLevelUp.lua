@@ -17,6 +17,7 @@ local HiveLevelUp = {
 
 local function setStatus(msg)
 	HiveLevelUp.Status = msg
+	State.SetStatus("Feed", msg)
 	if HiveLevelUp.OnStatusChanged then
 		pcall(HiveLevelUp.OnStatusChanged, msg)
 	end
