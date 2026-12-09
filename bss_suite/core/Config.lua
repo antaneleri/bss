@@ -1,4 +1,8 @@
 return {
+	UI = {
+		ShowStatus = true,
+	},
+
 	Tween = {
 		Speed = 65,          -- studs/sec
 		DropOffset = 4.5,    -- studs above target center before dropping
