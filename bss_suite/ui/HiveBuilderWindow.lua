@@ -1541,18 +1541,15 @@ function HiveBuilderWindow.Open(ctx)
 	sacRow.BackgroundTransparency = 1
 	sacRow.Parent = rightPanel
 
-	local statusLbl -- forward declaration for add button hints
-
 	local function reportSacLimit(owned, inSac, otherOwned)
-		if not statusLbl then return end
 		if owned == 0 then
 			if otherOwned > 0 then
-				statusLbl.Text = string.format("Status: Need %s mode (%d in hive)", brushGifted and "Normal" or "GIFTED", otherOwned)
+				ctx.State.SetStatus("Builder", string.format("Need %s mode (%d in hive)", brushGifted and "Normal" or "GIFTED", otherOwned))
 			else
-				statusLbl.Text = string.format("Status: No %s%s in hive", brushGifted and "Gifted " or "", brushBee)
+				ctx.State.SetStatus("Builder", string.format("No %s%s in hive", brushGifted and "Gifted " or "", brushBee))
 			end
 		else
-			statusLbl.Text = string.format("Status: Max %d/%d added", inSac, owned)
+			ctx.State.SetStatus("Builder", string.format("Max %d/%d added", inSac, owned))
 		end
 	end
 
@@ -1620,22 +1617,6 @@ function HiveBuilderWindow.Open(ctx)
 	end)
 
 	addRightSection("Controls")
-	statusLbl = Instance.new("TextLabel")
-	statusLbl.Size = UDim2.new(1, 0, 0, 22)
-	statusLbl.LayoutOrder = nextROrder()
-	statusLbl.BackgroundColor3 = THEME.Input
-	statusLbl.Text = "Status: " .. ctx.AutoHiveBuilder.Status
-	statusLbl.Font = Enum.Font.Gotham
-	statusLbl.TextSize = 10
-	statusLbl.TextColor3 = THEME.Accent
-	statusLbl.Parent = rightPanel
-	corner(statusLbl, 4)
-
-	ctx.AutoHiveBuilder.OnStatusChanged = function(msg)
-		if statusLbl and statusLbl.Parent then
-			statusLbl.Text = "Status: " .. msg
-		end
-	end
 
 	ctx.AutoHiveBuilder.OnHiveChanged = function(col, row, beeType, gifted)
 		if not cfg.HasCustomTargets then
