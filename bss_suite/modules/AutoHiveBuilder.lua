@@ -622,10 +622,12 @@ function AutoHiveBuilder.Start()
 			end
 			if totalNeeded == 0 then
 				cfg.HasCustomTargets = false
-				ConfigManager.ScheduleAutoSave()
-				setStatus("Build complete!")
-				break
-			end
+  			    ConfigManager.ScheduleAutoSave()
+  			    setStatus("Build complete!")
+  			    local wb = getgenv().BSS_Suite and getgenv().BSS_Suite.WebBridge
+  			    if wb then wb.SendAlert("success", "Auto Builder", "Build complete!") end
+  			    break
+  		    end
 
 			if not cfg.FreeRollMode and (remGifted["Basic"] or 0) > 0 then
 				local basicSlot, basicSacIdx = nil, nil
