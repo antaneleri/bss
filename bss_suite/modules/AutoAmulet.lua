@@ -106,7 +106,11 @@ function AutoAmulet.EvaluatePopup(popup, amuletFrame)
 				end
 			end
 
-			State.SetStatus("Amulet", string.format("%s -> %s%s", incoming.Type, decision, Config.AutoAmulet.DryRun and " (Dry)" or ""))
+			local msg = string.format("%s -> %s%s", incoming.Type, decision, Config.AutoAmulet.DryRun and " (Dry)" or "")
+			
+  		    State.SetStatus("Amulet", msg)
+  		    local wb = getgenv().BSS_Suite and getgenv().BSS_Suite.WebBridge
+  		    if wb then wb.SendAlert(decision == "Replace" and "success" or "info", "Auto Amulet", msg) end
 			print(string.format("[AutoAmulet] %s -> %s (DryRun=%s)", incoming.Type, decision, tostring(Config.AutoAmulet.DryRun)))
 			if not Config.AutoAmulet.DryRun then
 				local btn = (decision == "Replace") and popup:FindFirstChild("YesButton") or popup:FindFirstChild("NoButton")
