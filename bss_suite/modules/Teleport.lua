@@ -84,9 +84,13 @@ function Teleport.To(locationName)
 
 	if not part then
 		warn("[Teleport] Target not found:", locationName)
+		State.SetStatus("Tween", "Not found: " .. tostring(locationName))
 		return false
 	end
-	return Tween.ToPart(part)
+	State.SetStatus("Tween", "Moving -> " .. tostring(locationName))
+	local ok = Tween.ToPart(part)
+	State.SetStatus("Tween", ok and ("Arrived: " .. tostring(locationName)) or "Cancelled")
+	return ok
 end
 
 return Teleport
