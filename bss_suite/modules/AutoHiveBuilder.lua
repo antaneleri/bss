@@ -34,6 +34,7 @@ local hasAppliedSettings = false
 
 local function setStatus(msg)
 	AutoHiveBuilder.Status = msg
+	State.SetStatus("Builder", msg)
 	if AutoHiveBuilder.OnStatusChanged then
 		pcall(AutoHiveBuilder.OnStatusChanged, msg)
 	end
