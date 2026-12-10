@@ -7,6 +7,7 @@ local TAB_PATHS = {
 	"ui/tabs/TeleportTab.lua",
 	"ui/tabs/FeedTab.lua",
 	"ui/tabs/HiveBuilderTab.lua",
+	"ui/tabs/ShopsTab.lua",
 	"ui/tabs/StickerStackTab.lua",
 	"ui/tabs/AmuletsTab.lua",
 	"ui/tabs/WebhookTab.lua",
