@@ -1564,11 +1564,6 @@ function HiveBuilderWindow.Open(ctx)
 	addSacBtn.Parent = sacRow
 	corner(addSacBtn, 4)
 	addSacBtn.MouseButton1Click:Connect(function()
-		local owned, inSac, otherOwned = getOwnedAndSacCounts(brushBee, brushGifted)
-		if inSac >= owned then
-			reportSacLimit(owned, inSac, otherOwned)
-			return
-		end
 		table.insert(cfg.SacrificePriority, { bee = brushBee, gifted = brushGifted })
 		refreshSacLabel()
 		ctx.ConfigManager.ScheduleAutoSave()
