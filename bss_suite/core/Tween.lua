@@ -1,5 +1,6 @@
 local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
+local CoreGui = game:GetService("CoreGui")
 local Import = ...
 local Config = Import("core/Config.lua")
 local State = Import("core/State.lua")
@@ -8,6 +9,76 @@ local Tween = {}
 local activeTween = nil
 local noclipConn = nil
 local savedCollide = {}
+local cachedAtlasStopBtn = nil
+local lastAtlasStopAt = 0
+
+local function trimLower(str)
+	return (tostring(str or ""):gsub("^%s*(.-)%s*$", "%1"):lower())
+end
+
+function Tween.StopAtlas(force)
+	if not force and Config.Tween.StopAtlas == false then
+		return false
+	end
+	if not force and (os.clock() - lastAtlasStopAt) < 1.0 then
+		return false
+	end
+	lastAtlasStopAt = os.clock()
+
+	-- Fast path if Stop Everything button was already cached
+	if cachedAtlasStopBtn and cachedAtlasStopBtn.Parent then
+		local ok = State.ClickButton(cachedAtlasStopBtn)
+		if ok then task.wait(0.15) end
+		return ok
+	end
+
+	local robloxGui = CoreGui:FindFirstChild("RobloxGui")
+	if not robloxGui then return false end
+
+	local window, homeBtn
+	for _, gui in ipairs(robloxGui:GetChildren()) do
+		local win = gui:FindFirstChild("Window")
+		local tb = win and win:FindFirstChild("TabButtons")
+		local sf = tb and tb:FindFirstChild("ScrollingFrame")
+		if sf then
+			for _, obj in ipairs(sf:GetDescendants()) do
+				if obj:IsA("GuiButton") and trimLower(obj.Text) == "home" then
+					window, homeBtn = win, obj
+					break
+				end
+			end
+		end
+		if window then break end
+	end
+	if not window then return false end
+
+	local function findStopBtn()
+		for _, d in ipairs(window:GetDescendants()) do
+			if (d:IsA("TextLabel") or d:IsA("TextButton")) and trimLower(d.Text) == "stop everything" then
+				return (d:IsA("GuiButton") and d)
+					or d:FindFirstAncestorWhichIsA("GuiButton")
+					or (d.Parent and d.Parent:FindFirstChildWhichIsA("GuiButton", true))
+					or (d.Parent and d.Parent.Parent and d.Parent.Parent:FindFirstChildWhichIsA("GuiButton"))
+			end
+		end
+		return nil
+	end
+
+	local stopBtn = findStopBtn()
+	if not stopBtn and homeBtn then
+		State.ClickButton(homeBtn)
+		task.wait(0.1)
+		stopBtn = findStopBtn()
+	end
+
+	if stopBtn then
+		cachedAtlasStopBtn = stopBtn
+		local ok = State.ClickButton(stopBtn)
+		if ok then task.wait(0.15) end
+		return ok
+	end
+	return false
+end
 
 local function getCharacterParts()
 	local char = State.LocalPlayer.Character
@@ -97,6 +168,8 @@ function Tween.ToPosition(targetPos, customSpeed)
 	if dist < 2 then
 		return true
 	end
+
+	Tween.StopAtlas(false)
 
 	-- Keep character strictly upright (no gyroscope tilt)
 	local flatLook = Vector3.new(hrp.CFrame.LookVector.X, 0, hrp.CFrame.LookVector.Z)
