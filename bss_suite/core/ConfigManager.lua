@@ -134,10 +134,15 @@ function ConfigManager.Save(name)
 	local profile = sanitizeName(name or ConfigManager.ActiveProfile)
 	local path = ConfigManager.Folder .. "/" .. profile .. ".json"
 	local ok, encoded = pcall(HttpService.JSONEncode, HttpService, deepCopyData(Config))
-	if not ok then return false end
-	local okW = pcall(writefile, path, encoded)
+	if not ok then
+		warn("[ConfigManager] JSONEncode failed:", encoded)
+		return false
+	end
+	local okW, writeErr = pcall(writefile, path, encoded)
 	if okW then
 		ConfigManager.ActiveProfile = profile
+	else
+		warn("[ConfigManager] writefile failed:", writeErr)
 	end
 	return okW
 end
@@ -199,12 +204,23 @@ function ConfigManager.ResetDefaults()
 	ConfigManager.ScheduleAutoSave()
 end
 
+function ConfigManager.Flush()
+	if saveTask then
+		pcall(task.cancel, saveTask)
+		saveTask = nil
+	end
+	if ConfigManager.AutoSave and hasFS then
+		return ConfigManager.Save(ConfigManager.ActiveProfile)
+	end
+	return false
+end
+
 function ConfigManager.ScheduleAutoSave()
 	if not ConfigManager.AutoSave or not hasFS then return end
 	if saveTask then
 		pcall(task.cancel, saveTask)
 	end
-	saveTask = task.delay(0.4, function()
+	saveTask = task.delay(0.05, function()
 		saveTask = nil
 		ConfigManager.Save(ConfigManager.ActiveProfile)
 	end)
