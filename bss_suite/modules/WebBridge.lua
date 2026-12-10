@@ -8,6 +8,7 @@ local Teleport = Import("modules/Teleport.lua")
 local HiveData = Import("modules/HiveData.lua")
 local HiveLevelUp = Import("modules/HiveLevelUp.lua")
 local AutoHiveBuilder = Import("modules/AutoHiveBuilder.lua")
+local Shops = Import("modules/Shops.lua")
 local AutoAmulet = Import("modules/AutoAmulet.lua")
 
 local WebBridge = {
@@ -121,6 +122,8 @@ local function buildSyncPayload()
 		},
 		hive = {
 			unlockedSlots = snap.unlockedSlots,
+			honey = tonumber(stats.Honey) or 0,
+			purchases = (stats.Totals and stats.Totals.Purchases and stats.Totals.Purchases.Eggs) or {},
 			treats = snap.treats,
 			royalJellies = snap.royalJellies,
 			treatBondMult = snap.treatBondMult,
@@ -129,6 +132,13 @@ local function buildSyncPayload()
 				RoyalJelly = eggs.RoyalJelly or 0,
 				StarJelly = eggs.StarJelly or 0,
 				Basic = eggs.Basic or 0,
+				Ticket = eggs.Ticket or 0,
+				Stinger = eggs.Stinger or 0,
+				Gumdrops = eggs.Gumdrops or 0,
+				ViciousBee = eggs.ViciousBee or 0,
+				ViciousBeeJelly = eggs.ViciousBeeJelly or 0,
+				GummyBee = eggs.GummyBee or 0,
+				GummyBeeJelly = eggs.GummyBeeJelly or 0,
 				StarTreat = eggs.StarTreat or 0,
 				Neonberry = eggs.Neonberry or 0,
 				Bitterberry = eggs.Bitterberry or 0,
@@ -196,6 +206,13 @@ local function buildSyncPayload()
 				mutaBitterBatch = fCfg.MutaBitterBatch,
 				mutaTargetType = fCfg.MutaTargetType,
 				mutaMinValue = fCfg.MutaMinValue,
+			},
+			shops = {
+				running = Shops.Running,
+				status = Shops.Status,
+				selectedShop = Config.Shops.SelectedShop,
+				buyAmount = Config.Shops.BuyAmount,
+				topUpTarget = Config.Shops.TopUpTarget,
 			},
 			tween = { speed = Config.Tween.Speed },
 			amulet = {
@@ -335,6 +352,22 @@ local function handleCommand(cmd)
 	elseif action == "config.resetDefaults" then
 		ConfigManager.ResetDefaults()
 		refreshUI()
+	elseif action == "shops.setConfig" then
+		if type(p.selectedShop) == "string" then Config.Shops.SelectedShop = p.selectedShop end
+		if type(p.buyAmount) == "number" then Config.Shops.BuyAmount = math.max(0, math.floor(p.buyAmount)) end
+		if type(p.topUpTarget) == "number" then Config.Shops.TopUpTarget = math.max(0, math.floor(p.topUpTarget)) end
+		ConfigManager.ScheduleAutoSave()
+		refreshUI()
+	elseif action == "shops.buy" then
+		task.spawn(Shops.Buy, p.shop or Config.Shops.SelectedShop, tonumber(p.amount))
+	elseif action == "shops.topUp" then
+		task.spawn(Shops.BuyTopUp, p.shop or Config.Shops.SelectedShop, tonumber(p.target))
+	elseif action == "shops.stop" then
+		Shops.Stop()
+	elseif action == "shops.claimVicious" then
+		task.spawn(Shops.ClaimVicious)
+	elseif action == "shops.claimGummy" then
+		task.spawn(Shops.ClaimGummy)
 	end
 end
 
