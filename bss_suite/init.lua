@@ -42,6 +42,7 @@ local HiveData        = Import("modules/HiveData.lua")
 local HiveLevelUp     = Import("modules/HiveLevelUp.lua")
 local AutoHiveBuilder = Import("modules/AutoHiveBuilder.lua")
 local StickerStack    = Import("modules/StickerStack.lua")
+local Shops           = Import("modules/Shops.lua")
 local AutoAmulet      = Import("modules/AutoAmulet.lua")
 local RemoteControl   = Import("modules/RemoteControl.lua")
 local WebBridge       = Import("modules/WebBridge.lua")
@@ -58,6 +59,7 @@ local Context = {
 	HiveLevelUp     = HiveLevelUp,
 	AutoHiveBuilder = AutoHiveBuilder,
 	StickerStack    = StickerStack,
+	Shops           = Shops,
 	AutoAmulet      = AutoAmulet,
 	RemoteControl   = RemoteControl,
 	WebBridge       = WebBridge,
@@ -71,6 +73,7 @@ function Context.Unload()
 	WebBridge.Stop()
 	AutoHiveBuilder.Stop()
 	HiveLevelUp.Stop()
+	Shops.Stop()
 	State.Cleanup()
 	HiveBuilderWindow.Destroy()
 	Interface.Destroy()
