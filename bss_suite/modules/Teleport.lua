@@ -43,8 +43,12 @@ local LOCATIONS = {
 	["Egg Dispenser"]        = function() return Workspace.Decorations.Misc.EggMachine:FindFirstChild("round peace") end,
 	["Treat Dispenser"]      = function() return Workspace.Decorations.Misc.TreatMachine:FindFirstChild("round peace") end,
 	["Royal Jelly Dispenser"]= function() return Workspace.Decorations.Misc.JellyMachine:FindFirstChild("round peace") end,
+	["Gumdrop Machine"]      = function() return Workspace.Decorations.Misc.GumdropMachine:FindFirstChild("round peace") end,
+	["Ticket Machine"]       = function() return Workspace.Decorations.Misc.TicketMachine:FindFirstChild("round peace") end,
 
 	-- Toys & Generators
+	["Vicious Bee"]          = function() return Workspace.Toys["Vicious Bee Claimer"]:FindFirstChild("Platform") end,
+	["Gummy Bee"]            = function() return Workspace.Toys["Gummy Bee Claimer"]:FindFirstChild("Platform") end,
 	["Sticker Stack"]        = function() return Workspace.Toys["Sticker Stack"]:FindFirstChild("Platform") end,
 	["Blender"]              = function() return Workspace.Toys.Blender:FindFirstChild("Platform") end,
 	["Moon Amulet"]          = function() return Workspace.Toys["Moon Amulet Generator"]:FindFirstChild("Platform") end,
@@ -64,8 +68,8 @@ local LOCATIONS = {
 
 Teleport.OrderedKeys = {
 	"Own Hive",
-	"Egg Dispenser", "Treat Dispenser", "Royal Jelly Dispenser",
-	"Sticker Stack", "Blender",
+	"Egg Dispenser", "Treat Dispenser", "Royal Jelly Dispenser", "Gumdrop Machine", "Ticket Machine",
+	"Vicious Bee", "Gummy Bee", "Sticker Stack", "Blender",
 	"Moon Amulet", "Bronze Star Amulet", "Silver Star Amulet", "Gold Star Amulet", "Diamond Star Amulet", "Supreme Star Amulet",
 	"Dapper Shop", "Blue HQ Shop", "Red HQ Shop", "Petal Shop", "Coconut Shop",
 }
