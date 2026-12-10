@@ -1617,7 +1617,7 @@ function HiveBuilderWindow.Open(ctx)
 	addRightSection("Controls")
 
 	ctx.AutoHiveBuilder.OnHiveChanged = function(col, row, beeType, gifted)
-		if not cfg.HasCustomTargets then
+		if not cfg.HasCustomTargets and not ctx.AutoHiveBuilder.Running then
 			syncTargetsFromHive(ctx.HiveData.GetHiveSnapshot())
 		end
 		if not builderGui or not builderGui.Enabled then return end
