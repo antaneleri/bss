@@ -18,7 +18,7 @@ local WebBridge = {
 
 local httpRequest = request or http_request or (syn and syn.request)
 local syncThread = nil
-local sentCatalog = false
+local serverNeedsCatalog = false
 
 local function setBridgeStatus(msg)
 	WebBridge.StatusText = msg
@@ -140,8 +140,7 @@ local function buildSyncPayload()
 			bees = beesPayload,
 		},
 		beeCatalog = (function()
-			if sentCatalog then return nil end
-			sentCatalog = true
+			if not serverNeedsCatalog then return nil end
 			local list = {}
 			for _, b in ipairs(HiveData.GetAllBees()) do
 				local vn = HiveData.GetBeeFaceVisual(b.name, false).bgColor
@@ -325,23 +324,31 @@ function WebBridge.Start()
 		return
 	end
 
-	sentCatalog = false
+	serverNeedsCatalog = false
 	WebBridge.Running = true
 	setBridgeStatus("Connecting...")
 	syncThread = task.spawn(function()
 		while WebBridge.Running do
+			local payload = buildSyncPayload()
 			local ok, res = pcall(httpRequest, {
 				Url = getBaseUrl() .. "/api/client/sync",
 				Method = "POST",
 				Headers = makeHeaders(),
-				Body = HttpService:JSONEncode(buildSyncPayload()),
+				Body = HttpService:JSONEncode(payload),
 			})
 			if ok and res and res.StatusCode == 200 then
 				setBridgeStatus("Connected")
 				local okD, data = pcall(HttpService.JSONDecode, HttpService, res.Body)
-				if okD and type(data) == "table" and type(data.commands) == "table" then
-					for _, cmd in ipairs(data.commands) do
-						pcall(handleCommand, cmd)
+				if okD and type(data) == "table" then
+					if data.hasCatalog == true then
+						serverNeedsCatalog = false
+					elseif data.hasCatalog == false then
+						serverNeedsCatalog = true
+					end
+					if type(data.commands) == "table" then
+						for _, cmd in ipairs(data.commands) do
+							pcall(handleCommand, cmd)
+						end
 					end
 				end
 			else
