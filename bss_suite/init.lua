@@ -65,6 +65,7 @@ local Context = {
 }
 
 function Context.Unload()
+	pcall(ConfigManager.Flush)
 	Tween.Cancel()
 	AutoAmulet.Stop()
 	WebBridge.Stop()
