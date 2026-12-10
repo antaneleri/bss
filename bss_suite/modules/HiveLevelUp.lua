@@ -137,9 +137,11 @@ function HiveLevelUp.RunFeed(customMode, customItem, customBudget)
 		return
 	end
 
+	Tween.AcquireAtlasLock("Feed")
 	if not Teleport.To("Own Hive") or not HiveLevelUp.Running then
 		setStatus("Stopped")
 		HiveLevelUp.Running = false
+		Tween.ReleaseAtlasLock("Feed")
 		return
 	end
 
@@ -286,6 +288,7 @@ function HiveLevelUp.RunFeed(customMode, customItem, customBudget)
 
 	if alertConn then alertConn:Disconnect() end
 	HiveLevelUp.Running = false
+	Tween.ReleaseAtlasLock("Feed")
 end
 
 function HiveLevelUp.FeedAllEvenly(totalBudget)
@@ -330,9 +333,11 @@ function HiveLevelUp.RunMutate()
 		return
 	end
 
+	Tween.AcquireAtlasLock("Feed")
 	if not Teleport.To("Own Hive") or not HiveLevelUp.Running then
 		setStatus("Stopped")
 		HiveLevelUp.Running = false
+		Tween.ReleaseAtlasLock("Feed")
 		return
 	end
 
@@ -386,6 +391,7 @@ function HiveLevelUp.RunMutate()
 		setStatus(string.format("Mutation complete (%d matched)", mutatedCount))
 	end
 	HiveLevelUp.Running = false
+	Tween.ReleaseAtlasLock("Feed")
 end
 
 function HiveLevelUp.GiftEventBees()
@@ -410,9 +416,11 @@ function HiveLevelUp.GiftEventBees()
 		return
 	end
 
+	Tween.AcquireAtlasLock("Feed")
 	if not Teleport.To("Own Hive") or not HiveLevelUp.Running then
 		setStatus("Stopped")
 		HiveLevelUp.Running = false
+		Tween.ReleaseAtlasLock("Feed")
 		return
 	end
 
@@ -454,12 +462,14 @@ function HiveLevelUp.GiftEventBees()
 		setStatus(string.format("Event gifting done (%d gifted)", giftedCount))
 	end
 	HiveLevelUp.Running = false
+	Tween.ReleaseAtlasLock("Feed")
 end
 
 function HiveLevelUp.Stop()
 	if HiveLevelUp.Running then
 		HiveLevelUp.Running = false
 		Tween.Cancel()
+		Tween.ReleaseAtlasLock("Feed")
 		setStatus("Stopped")
 	end
 end
