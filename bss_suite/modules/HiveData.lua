@@ -435,4 +435,65 @@ function HiveData.GetMutationDefs()
 	return list
 end
 
+function HiveData.FindEventEggAndJelly(beeName, customStats)
+	local clean = tostring(beeName or ""):gsub("^%s*(.-)%s*$", "%1"):gsub("%s+Bee$", "")
+	local bLow = clean:lower():gsub("%s+", "")
+	if bLow == "" then return nil, nil end
+
+	local stats = customStats or State.GetStats()
+	local eggs = (type(stats) == "table" and type(stats.Eggs) == "table") and stats.Eggs or {}
+
+	-- Also check live ClientStatCache in case RetrievePlayerStats was on cooldown
+	local okCache, StatCache = pcall(function()
+		return require(ReplicatedStorage:WaitForChild("ClientStatCache"))
+	end)
+	local cacheStats = okCache and StatCache and StatCache:Get()
+	local cacheEggs = (type(cacheStats) == "table" and type(cacheStats.Eggs) == "table") and cacheStats.Eggs or {}
+
+	local function getCount(k)
+		local c = tonumber(eggs[k])
+		if c == nil then c = tonumber(cacheEggs[k]) end
+		return c or 0
+	end
+
+	local eggKey, jellyKey = nil, nil
+
+	-- 1. Check EggTypes metadata if available
+	if type(eggDefs) == "table" then
+		for k, def in pairs(eggDefs) do
+			if type(def) == "table" and getCount(k) > 0 then
+				local defBee = tostring(def.Bee or def.BeeType or def.HatchBee or ""):lower():gsub("%s+", ""):gsub("bee$", "")
+				local kl = tostring(k):lower():gsub("%s+", "")
+				local dispLow = tostring(def.DisplayName or def.Name or ""):lower():gsub("%s+", "")
+				local matchesBee = (defBee == bLow) or kl:find(bLow, 1, true) or dispLow:find(bLow, 1, true)
+				if matchesBee then
+					if kl:find("jelly", 1, true) or dispLow:find("jelly", 1, true) then
+						jellyKey = jellyKey or k
+					elseif defBee == bLow or kl == bLow or kl == (bLow .. "bee") or kl:find("egg", 1, true) or dispLow:find("egg", 1, true) then
+						eggKey = eggKey or k
+					end
+				end
+			end
+		end
+	end
+
+	-- 2. Direct scan over owned Eggs keys (handles both spaced and unspaced names)
+	local function scanPool(pool)
+		for k, v in pairs(pool) do
+			if type(v) == "number" and v > 0 then
+				local kl = tostring(k):lower():gsub("%s+", "")
+				if kl == (bLow .. "beejelly") or kl == (bLow .. "jelly") then
+					jellyKey = jellyKey or k
+				elseif kl == bLow or kl == (bLow .. "bee") or kl == (bLow .. "egg") or kl == (bLow .. "beeegg") then
+					eggKey = eggKey or k
+				end
+			end
+		end
+	end
+	scanPool(eggs)
+	scanPool(cacheEggs)
+
+	return eggKey, jellyKey
+end
+
 return HiveData
