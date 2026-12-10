@@ -91,6 +91,7 @@ function Teleport.To(locationName)
 		State.SetStatus("Tween", "Not found: " .. tostring(locationName))
 		return false
 	end
+	Tween.StopAtlas(false)
 	State.SetStatus("Tween", "Moving -> " .. tostring(locationName))
 	local ok = Tween.ToPart(part)
 	State.SetStatus("Tween", ok and ("Arrived: " .. tostring(locationName)) or "Cancelled")
