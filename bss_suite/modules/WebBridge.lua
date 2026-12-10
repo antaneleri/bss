@@ -214,7 +214,11 @@ local function buildSyncPayload()
 				buyAmount = Config.Shops.BuyAmount,
 				topUpTarget = Config.Shops.TopUpTarget,
 			},
-			tween = { speed = Config.Tween.Speed },
+			tween = {
+				speed = Config.Tween.Speed,
+				stopAtlas = (Config.Tween.StopAtlas ~= false),
+				disableAtlas = (Config.Tween.DisableAtlas == true),
+			},
 			amulet = {
 				enabled = Config.AutoAmulet.Enabled,
 				dryRun = Config.AutoAmulet.DryRun,
@@ -325,6 +329,16 @@ local function handleCommand(cmd)
 		task.spawn(Teleport.To, p.location)
 	elseif action == "teleport.setSpeed" and type(p.speed) == "number" then
 		Config.Tween.Speed = math.clamp(math.floor(p.speed), 15, 200)
+		ConfigManager.ScheduleAutoSave()
+		refreshUI()
+	elseif action == "teleport.setAtlas" then
+		if p.stopAtlas ~= nil then
+			Config.Tween.StopAtlas = (p.stopAtlas == true)
+			Tween.SyncAtlasState()
+		end
+		if p.disableAtlas ~= nil then
+			Tween.SetAtlasDisabled(p.disableAtlas == true)
+		end
 		ConfigManager.ScheduleAutoSave()
 		refreshUI()
 	elseif action == "teleport.cancel" then
