@@ -74,6 +74,7 @@ function Context.Unload()
 	AutoHiveBuilder.Stop()
 	HiveLevelUp.Stop()
 	Shops.Stop()
+	Tween.ResetAtlasLocks()
 	State.Cleanup()
 	HiveBuilderWindow.Destroy()
 	Interface.Destroy()
@@ -83,6 +84,7 @@ end
 getgenv().BSS_Suite = Context
 
 local function applyRuntimeState()
+	Tween.SyncAtlasState()
 	if Config.AutoAmulet.Enabled then
 		AutoAmulet.Start()
 	else
