@@ -110,6 +110,47 @@ local function getGiftedCounts(bees)
 	return counts
 end
 
+local function forceSubtractTargetForSacrifice(cfg, snapBefore, beeType, isGifted)
+	if cfg.FreeRollMode or not beeType then return end
+	local nTarget, gTarget = readTargetCounts(cfg.TargetBees[beeType])
+	if (nTarget + gTarget) <= 0 then return end
+
+	local nOwned, gOwned = 0, 0
+	for _, c in ipairs(snapBefore.bees or {}) do
+		if c.beeType == beeType then
+			if c.gifted then gOwned = gOwned + 1 else nOwned = nOwned + 1 end
+		end
+	end
+
+	local changed = false
+	if isGifted then
+		local remGForNorm = math.max(0, gOwned - gTarget)
+		local normUncovered = math.max(0, nTarget - nOwned)
+		local totalMatchedGifted = gTarget + math.min(remGForNorm, normUncovered)
+		if gOwned <= totalMatchedGifted then
+			if gTarget > 0 and gOwned <= gTarget then
+				gTarget = gTarget - 1
+				changed = true
+			elseif nTarget > 0 then
+				nTarget = nTarget - 1
+				changed = true
+			end
+		end
+	else
+		local giftedSurplus = math.max(0, gOwned - gTarget)
+		local remNormNeed = math.max(0, nTarget - giftedSurplus)
+		if nOwned <= remNormNeed and nTarget > 0 then
+			nTarget = nTarget - 1
+			changed = true
+		end
+	end
+
+	if changed then
+		writeTargetEntry(cfg.TargetBees, beeType, nTarget, gTarget)
+		cfg.HasCustomTargets = true
+	end
+end
+
 local function getNextEventGiftTarget(snap, cfg)
 	if not cfg.AutoUseStarTreat then return nil, nil end
 	local order = cfg.EventGiftOrder
@@ -674,6 +715,7 @@ function AutoHiveBuilder.Start()
 					else
 						if basicSacIdx then
 							table.remove(cfg.SacrificePriority, basicSacIdx)
+							forceSubtractTargetForSacrifice(cfg, snap, basicSlot.beeType, basicSlot.gifted)
 							ConfigManager.ScheduleAutoSave()
 							if AutoHiveBuilder.OnSacrificeChanged then pcall(AutoHiveBuilder.OnSacrificeChanged) end
 						end
@@ -710,6 +752,7 @@ function AutoHiveBuilder.Start()
 					else
 						if basicSacIdx then
 							table.remove(cfg.SacrificePriority, basicSacIdx)
+							forceSubtractTargetForSacrifice(cfg, snap, basicSlot.beeType, basicSlot.gifted)
 							ConfigManager.ScheduleAutoSave()
 							if AutoHiveBuilder.OnSacrificeChanged then pcall(AutoHiveBuilder.OnSacrificeChanged) end
 						end
@@ -759,9 +802,10 @@ function AutoHiveBuilder.Start()
 
 				if hasEgg then
 					setStatus("Hatching " .. eventEgg .. "...")
-					useItemOnCell(targetCell.col, targetCell.row, eventEgg, liveStats)
-					if sacIdx then
+					local gotEvent = useItemOnCell(targetCell.col, targetCell.row, eventEgg, liveStats)
+					if gotEvent and sacIdx then
 						table.remove(cfg.SacrificePriority, sacIdx)
+						forceSubtractTargetForSacrifice(cfg, snap, targetCell.beeType, targetCell.gifted)
 						ConfigManager.ScheduleAutoSave()
 						if AutoHiveBuilder.OnSacrificeChanged then pcall(AutoHiveBuilder.OnSacrificeChanged) end
 					end
@@ -782,9 +826,10 @@ function AutoHiveBuilder.Start()
 						end
 					else
 						setStatus("Using " .. eventJelly .. "...")
-						useItemOnCell(targetCell.col, targetCell.row, eventJelly, liveStats)
-						if sacIdx then
+						local gotEvent = useItemOnCell(targetCell.col, targetCell.row, eventJelly, liveStats)
+						if gotEvent and sacIdx then
 							table.remove(cfg.SacrificePriority, sacIdx)
+							forceSubtractTargetForSacrifice(cfg, snap, targetCell.beeType, targetCell.gifted)
 							ConfigManager.ScheduleAutoSave()
 							if AutoHiveBuilder.OnSacrificeChanged then pcall(AutoHiveBuilder.OnSacrificeChanged) end
 						end
@@ -847,6 +892,7 @@ function AutoHiveBuilder.Start()
 			else
 				if sacIdx then
 					table.remove(cfg.SacrificePriority, sacIdx)
+					forceSubtractTargetForSacrifice(cfg, snap, targetCell.beeType, targetCell.gifted)
 					ConfigManager.ScheduleAutoSave()
 					if AutoHiveBuilder.OnSacrificeChanged then pcall(AutoHiveBuilder.OnSacrificeChanged) end
 				end
