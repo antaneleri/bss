@@ -10,30 +10,20 @@ local activeTween = nil
 local noclipConn = nil
 local savedCollide = {}
 local cachedAtlasStopBtn = nil
-local lastAtlasStopAt = 0
+local atlasLocks = {}
+local atlasPaused = false
 
 local function trimLower(str)
 	return (tostring(str or ""):gsub("^%s*(.-)%s*$", "%1"):lower())
 end
 
-function Tween.StopAtlas(force)
-	if not force and Config.Tween.StopAtlas == false then
-		return false
-	end
-	if not force and (os.clock() - lastAtlasStopAt) < 1.0 then
-		return false
-	end
-	lastAtlasStopAt = os.clock()
-
-	-- Fast path if Stop Everything button was already cached
+local function findAtlasToggle()
 	if cachedAtlasStopBtn and cachedAtlasStopBtn.Parent then
-		local ok = State.ClickButton(cachedAtlasStopBtn)
-		if ok then task.wait(0.15) end
-		return ok
+		return cachedAtlasStopBtn
 	end
 
 	local robloxGui = CoreGui:FindFirstChild("RobloxGui")
-	if not robloxGui then return false end
+	if not robloxGui then return nil end
 
 	local window, homeBtn
 	for _, gui in ipairs(robloxGui:GetChildren()) do
@@ -50,7 +40,7 @@ function Tween.StopAtlas(force)
 		end
 		if window then break end
 	end
-	if not window then return false end
+	if not window then return nil end
 
 	local function findStopBtn()
 		for _, d in ipairs(window:GetDescendants()) do
@@ -73,11 +63,62 @@ function Tween.StopAtlas(force)
 
 	if stopBtn then
 		cachedAtlasStopBtn = stopBtn
-		local ok = State.ClickButton(stopBtn)
-		if ok then task.wait(0.15) end
-		return ok
 	end
-	return false
+	return stopBtn
+end
+
+local function setAtlasPaused(shouldPause)
+	if atlasPaused == shouldPause then
+		return true
+	end
+	local btn = findAtlasToggle()
+	if not btn then return false end
+
+	local ok = State.ClickButton(btn)
+	if ok then
+		atlasPaused = shouldPause
+		if shouldPause then
+			task.wait(0.15)
+		end
+	end
+	return ok
+end
+
+function Tween.SyncAtlasState()
+	local shouldPause = (Config.Tween.DisableAtlas == true)
+	if not shouldPause and Config.Tween.StopAtlas ~= false then
+		shouldPause = (next(atlasLocks) ~= nil)
+	end
+	return setAtlasPaused(shouldPause)
+end
+
+function Tween.AcquireAtlasLock(key)
+	if not key then return false end
+	atlasLocks[key] = true
+	return Tween.SyncAtlasState()
+end
+
+function Tween.ReleaseAtlasLock(key)
+	if not key then return false end
+	atlasLocks[key] = nil
+	return Tween.SyncAtlasState()
+end
+
+function Tween.SetAtlasDisabled(disabled)
+	Config.Tween.DisableAtlas = (disabled == true)
+	return Tween.SyncAtlasState()
+end
+
+function Tween.ResetAtlasLocks()
+	table.clear(atlasLocks)
+	return setAtlasPaused(false)
+end
+
+function Tween.StopAtlas(force)
+	if force then
+		return Tween.SetAtlasDisabled(true)
+	end
+	return Tween.SyncAtlasState()
 end
 
 local function getCharacterParts()
@@ -153,6 +194,7 @@ function Tween.Cancel()
 		activeTween = nil
 	end
 	setFlightPhysics(false)
+	Tween.ReleaseAtlasLock("_tween")
 end
 
 function Tween.ToPosition(targetPos, customSpeed)
@@ -169,7 +211,7 @@ function Tween.ToPosition(targetPos, customSpeed)
 		return true
 	end
 
-	Tween.StopAtlas(false)
+	Tween.AcquireAtlasLock("_tween")
 
 	-- Keep character strictly upright (no gyroscope tilt)
 	local flatLook = Vector3.new(hrp.CFrame.LookVector.X, 0, hrp.CFrame.LookVector.Z)
@@ -208,6 +250,7 @@ function Tween.ToPosition(targetPos, customSpeed)
 
 	activeTween = nil
 	setFlightPhysics(false)
+	Tween.ReleaseAtlasLock("_tween")
 	return not wasCancelled
 end
 
