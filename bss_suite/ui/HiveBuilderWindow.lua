@@ -1344,7 +1344,7 @@ function HiveBuilderWindow.Open(ctx)
 	-- Fast Roll Bee picker
 	local fastBeeOpts = { "Auto" }
 	for _, b in ipairs(allBees) do
-		if b.rarity ~= "Event" then
+		if b.rarity ~= "Event" and b.name ~= "Basic" then
 			table.insert(fastBeeOpts, b.name)
 		end
 	end
