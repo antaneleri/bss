@@ -370,6 +370,7 @@ end
 local function applyMilestonesIfReady(snap)
 	local cfg = Config.AutoHiveBuilder
 	local beeCount = #snap.bees
+	local anyApplied = false
 	for _, rule in ipairs(cfg.PlannedMilestones or {}) do
 		if not rule.applied and beeCount >= (tonumber(rule.atBees) or 999) then
 			if rule.action == "Replace" and rule.fromBee and rule.toBee then
@@ -392,7 +393,12 @@ local function applyMilestonesIfReady(snap)
 				end
 			end
 			rule.applied = true
+			anyApplied = true
 		end
+	end
+	if anyApplied then
+		cfg.HasCustomTargets = true
+		ConfigManager.ScheduleAutoSave()
 	end
 end
 
