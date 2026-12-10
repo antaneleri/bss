@@ -4,6 +4,13 @@ local CoreGui = game:GetService("CoreGui")
 
 local HiveBuilderWindow = {}
 local builderGui = nil
+local refreshControlsFns = {}
+
+function HiveBuilderWindow.Refresh()
+	for _, fn in ipairs(refreshControlsFns) do
+		pcall(fn)
+	end
+end
 
 local THEME = {
 	Bg       = Color3.fromRGB(22, 24, 30),
@@ -1175,6 +1182,7 @@ function HiveBuilderWindow.Open(ctx)
 			pill.BackgroundColor3 = on and (activeColor or THEME.Success) or THEME.Input
 			knob.Position = on and UDim2.new(1, -12, 0.5, -5) or UDim2.new(0, 2, 0.5, -5)
 		end
+		table.insert(refreshControlsFns, refresh)
 		refresh()
 		row.MouseButton1Click:Connect(function()
 			setter(not (getter() == true))
@@ -1196,6 +1204,9 @@ function HiveBuilderWindow.Open(ctx)
 	jellyBtn.TextColor3 = THEME.Accent
 	jellyBtn.Parent = rightPanel
 	corner(jellyBtn, 5)
+	table.insert(refreshControlsFns, function()
+		jellyBtn.Text = "Roll: " .. (cfg.EggType or "RoyalJelly")
+	end)
 	jellyBtn.MouseButton1Click:Connect(function()
 		cfg.EggType = (cfg.EggType == "RoyalJelly") and "StarJelly" or "RoyalJelly"
 		jellyBtn.Text = "Roll: " .. cfg.EggType
@@ -1226,6 +1237,7 @@ function HiveBuilderWindow.Open(ctx)
 	local function refreshDelayLbl()
 		delayLbl.Text = string.format("Roll Delay: %.2fs", tonumber(cfg.DelayBetweenRolls) or 0.45)
 	end
+	table.insert(refreshControlsFns, refreshDelayLbl)
 	refreshDelayLbl()
 
 	local dMinus = Instance.new("TextButton")
@@ -1752,8 +1764,18 @@ function HiveBuilderWindow.Open(ctx)
 		end)
 	end
 
+	table.insert(refreshControlsFns, function()
+		freeUntilHdr.Text = "Free Until: " .. (cfg.FreeRollUntil or "None") .. (freeUntilOpen and "  ^" or "  v")
+		fastBeeHdr.Text = "Fast Bee: " .. (cfg.FastRollBee or "Auto") .. (fastBeeOpen and "  ^" or "  v")
+		refreshStopRarText()
+		refreshSacLabel()
+		refreshMilestoneRules()
+		refreshTargetColors()
+	end)
+
 	ctx.State.TrackConnection(gui:GetPropertyChangedSignal("Enabled"):Connect(function()
 		if gui.Enabled then
+			HiveBuilderWindow.Refresh()
 			renderHiveGrid()
 			updateBeeCounters()
 			syncWithServerAsync()
@@ -1766,6 +1788,7 @@ function HiveBuilderWindow.Open(ctx)
 end
 
 function HiveBuilderWindow.Destroy()
+	table.clear(refreshControlsFns)
 	if builderGui then
 		pcall(function() builderGui:Destroy() end)
 		builderGui = nil
