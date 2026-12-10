@@ -3,6 +3,7 @@ local Import = ...
 local Config = Import("core/Config.lua")
 local ConfigManager = Import("core/ConfigManager.lua")
 local State = Import("core/State.lua")
+local Tween = Import("core/Tween.lua")
 local HiveData = Import("modules/HiveData.lua")
 local Teleport = Import("modules/Teleport.lua")
 
@@ -615,8 +616,10 @@ function AutoHiveBuilder.Start()
 	setStatus("Tweening to hive...")
 
 	task.spawn(function()
+		Tween.AcquireAtlasLock("Builder")
 		if not Teleport.To("Own Hive") then
 			setStatus("Failed to reach hive")
+			Tween.ReleaseAtlasLock("Builder")
 			AutoHiveBuilder.Running = false
 			return
 		end
@@ -991,12 +994,14 @@ function AutoHiveBuilder.Start()
 		if alertConn then alertConn:Disconnect() end
 		resetJellySettings()
 		AutoHiveBuilder.Running = false
+		Tween.ReleaseAtlasLock("Builder")
 	end)
 end
 
 function AutoHiveBuilder.Stop()
 	AutoHiveBuilder.Running = false
 	resetJellySettings()
+	Tween.ReleaseAtlasLock("Builder")
 	setStatus("Stopped")
 end
 
