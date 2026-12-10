@@ -186,7 +186,12 @@ local function buildSyncPayload()
 				feedItem = fCfg.FeedItem,
 				feedMode = fCfg.FeedMode,
 				fixedAmount = fCfg.FixedAmount,
+				fruitBatch = fCfg.FruitBatch,
 				targetLevel = fCfg.TargetLevel,
+				reserveTreats = fCfg.ReserveTreats,
+				delay = fCfg.Delay,
+				feedQueue = fCfg.FeedQueue,
+				eventGiftOrder = bCfg.EventGiftOrder,
 				mutaUseNeonberry = fCfg.MutaUseNeonberry,
 				mutaBitterBatch = fCfg.MutaBitterBatch,
 				mutaTargetType = fCfg.MutaTargetType,
@@ -201,6 +206,7 @@ local function buildSyncPayload()
 			config = {
 				activeProfile = ConfigManager.ActiveProfile,
 				autoloadProfile = ConfigManager.AutoloadProfile,
+				autoSave = ConfigManager.AutoSave,
 				profiles = ConfigManager.ListProfiles(),
 			},
 		},
@@ -275,6 +281,10 @@ local function handleCommand(cmd)
 		if type(p.fixedAmount) == "number" then f.FixedAmount = math.max(1, math.floor(p.fixedAmount)) end
 		if type(p.fruitBatch) == "number" then f.FruitBatch = math.max(1, math.floor(p.fruitBatch)) end
 		if type(p.targetLevel) == "number" then f.TargetLevel = math.clamp(math.floor(p.targetLevel), 2, 25) end
+		if type(p.reserveTreats) == "number" then f.ReserveTreats = math.max(0, math.floor(p.reserveTreats)) end
+		if type(p.delay) == "number" then f.Delay = math.clamp(p.delay, 0.05, 1.5) end
+		if type(p.feedQueue) == "table" then f.FeedQueue = p.feedQueue end
+		if type(p.eventGiftOrder) == "table" then Config.AutoHiveBuilder.EventGiftOrder = p.eventGiftOrder end
 		if p.mutaUseNeonberry ~= nil then f.MutaUseNeonberry = p.mutaUseNeonberry == true end
 		if type(p.mutaBitterBatch) == "number" then f.MutaBitterBatch = math.max(1, math.floor(p.mutaBitterBatch)) end
 		if type(p.mutaTargetType) == "string" then f.MutaTargetType = p.mutaTargetType end
@@ -313,6 +323,13 @@ local function handleCommand(cmd)
 		ConfigManager.Save(p.name)
 	elseif action == "config.autoload" and type(p.name) == "string" then
 		ConfigManager.SetAutoload(p.name)
+	elseif action == "config.delete" and type(p.name) == "string" then
+		ConfigManager.Delete(p.name)
+	elseif action == "config.setAutoSave" then
+		ConfigManager.SetAutoSave(p.enabled == true)
+	elseif action == "config.resetDefaults" then
+		ConfigManager.ResetDefaults()
+		refreshUI()
 	end
 end
 
