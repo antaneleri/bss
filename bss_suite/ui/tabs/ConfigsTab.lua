@@ -63,16 +63,6 @@ return {
 			function() return cm.AutoSave end,
 			function(v) cm.SetAutoSave(v) end
 		)
-		UI.AddToggle(ctx, page, "Auto-Stop Atlas on Move",
-			function() return ctx.Config.Tween and ctx.Config.Tween.StopAtlas ~= false end,
-			function(v)
-				ctx.Config.Tween = ctx.Config.Tween or {}
-				ctx.Config.Tween.StopAtlas = v
-			end
-		)
-		UI.AddButton(page, "Stop Atlas Now", function()
-			ctx.Tween.StopAtlas(true)
-		end)
 		UI.AddButton(page, "Reset All to Defaults", function()
 			cm.ResetDefaults()
 			UI.RefreshAll()
