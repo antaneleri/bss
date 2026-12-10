@@ -218,6 +218,10 @@ local function refreshUI()
 	if okUI and UI and UI.RefreshAll then
 		pcall(UI.RefreshAll)
 	end
+	local okHB, HB = pcall(Import, "ui/HiveBuilderWindow.lua")
+	if okHB and HB and HB.Refresh then
+		pcall(HB.Refresh)
+	end
 end
 
 local function handleCommand(cmd)
@@ -259,6 +263,7 @@ local function handleCommand(cmd)
 			if AutoHiveBuilder.OnSacrificeChanged then pcall(AutoHiveBuilder.OnSacrificeChanged) end
 		end
 		ConfigManager.ScheduleAutoSave()
+		refreshUI()
 	elseif action == "builder.syncTargets" then
 		local b = Config.AutoHiveBuilder
 		table.clear(b.TargetBees)
@@ -371,7 +376,7 @@ function WebBridge.Start()
 			else
 				setBridgeStatus("Offline (" .. tostring(res and res.StatusCode or "err") .. ")")
 			end
-			task.wait(math.clamp(tonumber(Config.WebDashboard and Config.WebDashboard.SyncInterval) or 2, 1, 15))
+			task.wait(math.clamp(tonumber(Config.WebDashboard and Config.WebDashboard.SyncInterval) or 2, 0.5, 15))
 		end
 	end)
 end
