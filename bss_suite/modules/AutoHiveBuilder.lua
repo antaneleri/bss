@@ -246,14 +246,14 @@ local function computeJellySettings(remNormal, remGifted, cfg)
 			fastBee = cleanBeeName(cfg.FastRollBee)
 		else
 			for beeName, nNeed in pairs(remNormal) do
-				if nNeed > 0 and HiveData.GetRarity(beeName) ~= "Event" then
+				if nNeed > 0 and beeName ~= "Basic" and HiveData.GetRarity(beeName) ~= "Event" then
 					fastBee = beeName
 					break
 				end
 			end
 			if not fastBee then
 				for beeName, gNeed in pairs(remGifted) do
-					if gNeed > 0 and HiveData.GetRarity(beeName) ~= "Event" then
+					if gNeed > 0 and beeName ~= "Basic" and HiveData.GetRarity(beeName) ~= "Event" then
 						fastBee = beeName
 						break
 					end
@@ -261,8 +261,8 @@ local function computeJellySettings(remNormal, remGifted, cfg)
 			end
 		end
 
-		if not fastBee or HiveData.GetRarity(fastBee) == "Event" then
-			return nil, false, "Pick a valid bee for Fast Roll"
+		if not fastBee or fastBee == "Basic" or HiveData.GetRarity(fastBee) == "Event" then
+			return nil, false, (fastBee == "Basic") and "Basic Bee requires Basic Egg" or "Pick a valid bee for Fast Roll"
 		end
 
 		base.RollToBeeType = fastBee
@@ -313,7 +313,7 @@ local function computeJellySettings(remNormal, remGifted, cfg)
 	local hasGiftedNeed, minGiftedRank = false, 6
 
 	for beeName, nNeed in pairs(remNormal) do
-		if nNeed > 0 then
+		if nNeed > 0 and beeName ~= "Basic" then
 			local rName = HiveData.GetRarity(beeName)
 			if rName ~= "Event" then
 				hasNormalNeed = true
@@ -323,7 +323,7 @@ local function computeJellySettings(remNormal, remGifted, cfg)
 		end
 	end
 	for beeName, gNeed in pairs(remGifted) do
-		if gNeed > 0 then
+		if gNeed > 0 and beeName ~= "Basic" then
 			local rName = HiveData.GetRarity(beeName)
 			if rName ~= "Event" then
 				hasGiftedNeed = true
@@ -676,7 +676,9 @@ function AutoHiveBuilder.Start()
   			    break
   		    end
 
-			if not cfg.FreeRollMode and (remGifted["Basic"] or 0) > 0 then
+			local needGiftedBasic = (remGifted["Basic"] or 0) > 0
+			local needNormalBasic = (remNormal["Basic"] or 0) > 0
+			if not cfg.FreeRollMode and (needGiftedBasic or needNormalBasic) then
 				local basicSlot, basicSacIdx = nil, nil
 				if activeBasicCell then
 					for _, cell in ipairs(snap.bees) do
@@ -764,9 +766,17 @@ function AutoHiveBuilder.Start()
 						end
 						liveStats = State.GetStats()
 
-						if gotBee == "Basic" and gotGifted then
+						local giftedCountsNow = getGiftedCounts(HiveData.GetHiveSnapshot(liveStats).bees)
+						local protectedHit = isProtected(gotBee, gotGifted, giftedCountsNow)
+						local gotWantedBasic = (gotBee == "Basic") and ((gotGifted and needGiftedBasic) or needNormalBasic)
+						local wantOther = (gotBee ~= "Basic") and ((gotGifted and (remGifted[gotBee] or 0) > 0) or ((remNormal[gotBee] or 0) > 0))
+
+						if gotWantedBasic then
 							activeBasicCell = nil
-							setStatus(string.format("Got Gifted Basic at [x%d:y%d]!", basicSlot.col, basicSlot.row))
+							setStatus(string.format("Got %sBasic at [x%d:y%d]!", gotGifted and "Gifted " or "", basicSlot.col, basicSlot.row))
+						elseif protectedHit or wantOther then
+							activeBasicCell = nil
+							setStatus(string.format("Kept %s%s at [x%d:y%d]", gotGifted and "Gifted " or "", gotBee, basicSlot.col, basicSlot.row))
 						else
 							activeBasicCell = { col = basicSlot.col, row = basicSlot.row }
 						end
