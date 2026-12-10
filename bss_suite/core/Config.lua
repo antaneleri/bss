@@ -136,6 +136,12 @@ return {
 		},
 	},
 	
+	Shops = {
+		SelectedShop = "Royal Jelly Shop",
+		BuyAmount = 10,
+		TopUpTarget = 0,
+	},
+
 	WebDashboard = {
 		Enabled = false,
 		ServerUrl = "http://127.0.0.1:3000",
