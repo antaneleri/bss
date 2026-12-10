@@ -329,10 +329,12 @@ function Shops.Buy(shopKey, amount)
 		return false, msg
 	end
 
+	Tween.AcquireAtlasLock("Shops")
 	setStatus("Tweening -> " .. def.location)
 	if not Teleport.To(def.location) or not Shops.Running then
 		setStatus("Stopped")
 		Shops.Running = false
+		Tween.ReleaseAtlasLock("Shops")
 		return false, "Stopped"
 	end
 
@@ -365,6 +367,7 @@ function Shops.Buy(shopKey, amount)
 		setStatus(string.format("Bought +%s %s", Shops.FormatNum(boughtNow), def.displayItem))
 	end
 	Shops.Running = false
+	Tween.ReleaseAtlasLock("Shops")
 	return boughtNow > 0
 end
 
@@ -404,10 +407,12 @@ local function claimEventBee(beeName)
 
 	local locName = (beeName == "Vicious") and "Vicious Bee" or "Gummy Bee"
 	local toyName = (beeName == "Vicious") and "Vicious Bee Claimer" or "Gummy Bee Claimer"
+	Tween.AcquireAtlasLock("Shops")
 	setStatus("Tweening -> " .. locName)
 	if not Teleport.To(locName) or not Shops.Running then
 		setStatus("Stopped")
 		Shops.Running = false
+		Tween.ReleaseAtlasLock("Shops")
 		return false, "Stopped"
 	end
 
@@ -418,6 +423,7 @@ local function claimEventBee(beeName)
 	State.RefreshStats()
 	setStatus("Claimed " .. beeName .. " Bee!")
 	Shops.Running = false
+	Tween.ReleaseAtlasLock("Shops")
 	return true
 end
 
@@ -433,6 +439,7 @@ function Shops.Stop()
 	if Shops.Running then
 		Shops.Running = false
 		Tween.Cancel()
+		Tween.ReleaseAtlasLock("Shops")
 		setStatus("Stopped")
 	end
 end
