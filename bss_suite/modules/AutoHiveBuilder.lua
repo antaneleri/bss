@@ -696,12 +696,11 @@ function AutoHiveBuilder.Start()
 				break
 			end
 
-			-- If missing an Event bee, use "<Name> Bee Egg" (first unlock) or "<Name> Bee Jelly" (re-add)
+			-- If missing an Event bee, resolve actual Egg/Jelly key from inventory / EggTypes
 			if missingEventBee then
-				local eventEgg = missingEventBee .. " Bee Egg"
-				local eventJelly = missingEventBee .. " Bee Jelly"
-				local hasEgg = (liveStats.Eggs and liveStats.Eggs[eventEgg] or 0) > 0
-				local hasJelly = (liveStats.Eggs and liveStats.Eggs[eventJelly] or 0) > 0
+				local eventEgg, eventJelly = HiveData.FindEventEggAndJelly(missingEventBee, liveStats)
+				local hasEgg = (eventEgg ~= nil)
+				local hasJelly = (eventJelly ~= nil)
 
 				if hasEgg then
 					setStatus("Hatching " .. eventEgg .. "...")
@@ -741,7 +740,7 @@ function AutoHiveBuilder.Start()
 						continue
 					end
 				else
-					setStatus("Missing " .. eventEgg .. " / Jelly")
+					setStatus("Missing " .. missingEventBee .. " Egg / Jelly")
 					break
 				end
 			end
