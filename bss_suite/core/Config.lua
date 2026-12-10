@@ -6,6 +6,7 @@ return {
 	Tween = {
 		Speed = 65,          -- studs/sec
 		DropOffset = 4.5,    -- studs above target center before dropping
+		StopAtlas = true,    -- auto-stop Atlas before moving
 	},
 
 	HiveLevelUp = {
