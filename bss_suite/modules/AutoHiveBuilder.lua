@@ -676,119 +676,6 @@ function AutoHiveBuilder.Start()
   			    break
   		    end
 
-			local needGiftedBasic = (remGifted["Basic"] or 0) > 0
-			local needNormalBasic = (remNormal["Basic"] or 0) > 0
-			if not cfg.FreeRollMode and (needGiftedBasic or needNormalBasic) then
-				local basicSlot, basicSacIdx = nil, nil
-				if activeBasicCell then
-					for _, cell in ipairs(snap.bees) do
-						if cell.col == activeBasicCell.col and cell.row == activeBasicCell.row then
-							basicSlot = cell
-							break
-						end
-					end
-					if not basicSlot then
-						activeBasicCell = nil
-					end
-				end
-
-				if not basicSlot then
-					basicSlot = targetCell
-					basicSacIdx = sacIdx
-				end
-
-				if not basicSlot then
-					setStatus("No replaceable cells")
-					break
-				end
-
-				if basicSlot.beeType == "Basic" and not basicSlot.gifted then
-					if (liveStats.Eggs and liveStats.Eggs.RoyalJelly or 0) <= 0 then
-						setStatus("Out of RoyalJelly")
-						break
-					end
-					applyJellySettings(SINGLE_JELLY_SETTINGS)
-					setStatus(string.format("Clearing Basic [1 RJ] x%d:y%d...", basicSlot.col, basicSlot.row))
-					local newBee, newGifted, rejected = useItemOnCell(basicSlot.col, basicSlot.row, "RoyalJelly", liveStats)
-
-					if not newBee then
-						activeBasicCell = { col = basicSlot.col, row = basicSlot.row }
-						liveStats = State.GetStats()
-						if rejected or (os.clock() - rateLimitedAt) < 1.0 then
-							setStatus("Rate limited, waiting...")
-							task.wait(1.0)
-						else
-							task.wait(0.25)
-						end
-					else
-						if basicSacIdx then
-							table.remove(cfg.SacrificePriority, basicSacIdx)
-							forceSubtractTargetForSacrifice(cfg, snap, basicSlot.beeType, basicSlot.gifted)
-							ConfigManager.ScheduleAutoSave()
-							if AutoHiveBuilder.OnSacrificeChanged then pcall(AutoHiveBuilder.OnSacrificeChanged) end
-						end
-						liveStats = State.GetStats()
-
-						local giftedCountsNow = getGiftedCounts(HiveData.GetHiveSnapshot(liveStats).bees)
-						local protectedHit = isProtected(newBee, newGifted, giftedCountsNow)
-						local wantBee = (newGifted and (remGifted[newBee] or 0) > 0) or ((remNormal[newBee] or 0) > 0)
-
-						if protectedHit or wantBee then
-							activeBasicCell = nil
-							setStatus(string.format("Kept %s%s at [x%d:y%d]", newGifted and "Gifted " or "", newBee, basicSlot.col, basicSlot.row))
-						else
-							activeBasicCell = { col = basicSlot.col, row = basicSlot.row }
-						end
-					end
-				else
-					if (liveStats.Eggs and liveStats.Eggs.Basic or 0) <= 0 then
-						setStatus("Out of Basic Eggs")
-						break
-					end
-					setStatus(string.format("Hatching Basic [x%d:y%d]...", basicSlot.col, basicSlot.row))
-					local gotBee, gotGifted, rejected = useItemOnCell(basicSlot.col, basicSlot.row, "Basic", liveStats)
-
-					if not gotBee then
-						activeBasicCell = { col = basicSlot.col, row = basicSlot.row }
-						liveStats = State.GetStats()
-						if rejected or (os.clock() - rateLimitedAt) < 1.0 then
-							setStatus("Rate limited, waiting...")
-							task.wait(1.0)
-						else
-							task.wait(0.25)
-						end
-					else
-						if basicSacIdx then
-							table.remove(cfg.SacrificePriority, basicSacIdx)
-							forceSubtractTargetForSacrifice(cfg, snap, basicSlot.beeType, basicSlot.gifted)
-							ConfigManager.ScheduleAutoSave()
-							if AutoHiveBuilder.OnSacrificeChanged then pcall(AutoHiveBuilder.OnSacrificeChanged) end
-						end
-						liveStats = State.GetStats()
-
-						local giftedCountsNow = getGiftedCounts(HiveData.GetHiveSnapshot(liveStats).bees)
-						local protectedHit = isProtected(gotBee, gotGifted, giftedCountsNow)
-						local gotWantedBasic = (gotBee == "Basic") and ((gotGifted and needGiftedBasic) or needNormalBasic)
-						local wantOther = (gotBee ~= "Basic") and ((gotGifted and (remGifted[gotBee] or 0) > 0) or ((remNormal[gotBee] or 0) > 0))
-
-						if gotWantedBasic then
-							activeBasicCell = nil
-							setStatus(string.format("Got %sBasic at [x%d:y%d]!", gotGifted and "Gifted " or "", basicSlot.col, basicSlot.row))
-						elseif protectedHit or wantOther then
-							activeBasicCell = nil
-							setStatus(string.format("Kept %s%s at [x%d:y%d]", gotGifted and "Gifted " or "", gotBee, basicSlot.col, basicSlot.row))
-						else
-							activeBasicCell = { col = basicSlot.col, row = basicSlot.row }
-						end
-					end
-				end
-
-				task.wait(math.max(0.05, tonumber(cfg.DelayBetweenRolls) or 0.25))
-				continue
-			else
-				activeBasicCell = nil
-			end
-
 			if not targetCell then
 				if cfg.FreeRollMode then
 					if rolledAnyFree and #cfg.SacrificePriority == 0 then
@@ -857,6 +744,129 @@ function AutoHiveBuilder.Start()
 					setStatus("Missing " .. eventEgg .. " / Jelly")
 					break
 				end
+			end
+
+			local needGiftedBasic = (remGifted["Basic"] or 0) > 0
+			local needNormalBasic = (remNormal["Basic"] or 0) > 0
+			local otherNonBasicNeeded = 0
+			for bName, cnt in pairs(remNormal) do
+				if cnt > 0 and bName ~= "Basic" and HiveData.GetRarity(bName) ~= "Event" then
+					otherNonBasicNeeded = otherNonBasicNeeded + cnt
+				end
+			end
+			for bName, cnt in pairs(remGifted) do
+				if cnt > 0 and bName ~= "Basic" and HiveData.GetRarity(bName) ~= "Event" then
+					otherNonBasicNeeded = otherNonBasicNeeded + cnt
+				end
+			end
+			local hasBasicEggs = (liveStats.Eggs and liveStats.Eggs.Basic or 0) > 0
+			local shouldRunBasic = not cfg.FreeRollMode and (needGiftedBasic or needNormalBasic)
+				and (hasBasicEggs or (needGiftedBasic and targetCell.beeType == "Basic" and not targetCell.gifted) or otherNonBasicNeeded == 0)
+
+			if shouldRunBasic then
+				local basicSlot, basicSacIdx = nil, nil
+				if activeBasicCell then
+					for _, cell in ipairs(snap.bees) do
+						if cell.col == activeBasicCell.col and cell.row == activeBasicCell.row then
+							basicSlot = cell
+							break
+						end
+					end
+					if not basicSlot then
+						activeBasicCell = nil
+					end
+				end
+
+				if not basicSlot then
+					basicSlot = targetCell
+					basicSacIdx = sacIdx
+				end
+
+				if basicSlot.beeType == "Basic" and not basicSlot.gifted then
+					if (liveStats.Eggs and liveStats.Eggs.RoyalJelly or 0) <= 0 then
+						setStatus("Out of RoyalJelly")
+						break
+					end
+					applyJellySettings(SINGLE_JELLY_SETTINGS)
+					setStatus(string.format("Clearing Basic [1 RJ] x%d:y%d...", basicSlot.col, basicSlot.row))
+					local newBee, newGifted, rejected = useItemOnCell(basicSlot.col, basicSlot.row, "RoyalJelly", liveStats)
+
+					if not newBee then
+						activeBasicCell = { col = basicSlot.col, row = basicSlot.row }
+						liveStats = State.GetStats()
+						if rejected or (os.clock() - rateLimitedAt) < 1.0 then
+							setStatus("Rate limited, waiting...")
+							task.wait(1.0)
+						else
+							task.wait(0.25)
+						end
+					else
+						if basicSacIdx then
+							table.remove(cfg.SacrificePriority, basicSacIdx)
+							forceSubtractTargetForSacrifice(cfg, snap, basicSlot.beeType, basicSlot.gifted)
+							ConfigManager.ScheduleAutoSave()
+							if AutoHiveBuilder.OnSacrificeChanged then pcall(AutoHiveBuilder.OnSacrificeChanged) end
+						end
+						liveStats = State.GetStats()
+
+						local giftedCountsNow = getGiftedCounts(HiveData.GetHiveSnapshot(liveStats).bees)
+						local protectedHit = isProtected(newBee, newGifted, giftedCountsNow)
+						local wantBee = (newGifted and (remGifted[newBee] or 0) > 0) or ((remNormal[newBee] or 0) > 0)
+
+						if protectedHit or wantBee then
+							activeBasicCell = nil
+							setStatus(string.format("Kept %s%s at [x%d:y%d]", newGifted and "Gifted " or "", newBee, basicSlot.col, basicSlot.row))
+						else
+							activeBasicCell = { col = basicSlot.col, row = basicSlot.row }
+						end
+					end
+				else
+					if not hasBasicEggs then
+						setStatus("Out of Basic Eggs")
+						break
+					end
+					setStatus(string.format("Hatching Basic [x%d:y%d]...", basicSlot.col, basicSlot.row))
+					local gotBee, gotGifted, rejected = useItemOnCell(basicSlot.col, basicSlot.row, "Basic", liveStats)
+
+					if not gotBee then
+						activeBasicCell = { col = basicSlot.col, row = basicSlot.row }
+						liveStats = State.GetStats()
+						if rejected or (os.clock() - rateLimitedAt) < 1.0 then
+							setStatus("Rate limited, waiting...")
+							task.wait(1.0)
+						else
+							task.wait(0.25)
+						end
+					else
+						if basicSacIdx then
+							table.remove(cfg.SacrificePriority, basicSacIdx)
+							forceSubtractTargetForSacrifice(cfg, snap, basicSlot.beeType, basicSlot.gifted)
+							ConfigManager.ScheduleAutoSave()
+							if AutoHiveBuilder.OnSacrificeChanged then pcall(AutoHiveBuilder.OnSacrificeChanged) end
+						end
+						liveStats = State.GetStats()
+
+						local giftedCountsNow = getGiftedCounts(HiveData.GetHiveSnapshot(liveStats).bees)
+						local protectedHit = isProtected(gotBee, gotGifted, giftedCountsNow)
+						local gotWantedBasic = (gotBee == "Basic") and ((gotGifted and needGiftedBasic) or needNormalBasic)
+						local wantOther = (gotBee ~= "Basic") and ((gotGifted and (remGifted[gotBee] or 0) > 0) or ((remNormal[gotBee] or 0) > 0))
+
+						if gotWantedBasic then
+							activeBasicCell = nil
+							setStatus(string.format("Got %sBasic at [x%d:y%d]!", gotGifted and "Gifted " or "", basicSlot.col, basicSlot.row))
+						elseif protectedHit or wantOther then
+							activeBasicCell = nil
+							setStatus(string.format("Kept %s%s at [x%d:y%d]", gotGifted and "Gifted " or "", gotBee, basicSlot.col, basicSlot.row))
+						else
+							activeBasicCell = { col = basicSlot.col, row = basicSlot.row }
+						end
+					end
+				end
+
+				task.wait(math.max(0.05, tonumber(cfg.DelayBetweenRolls) or 0.25))
+				continue
+			else
+				activeBasicCell = nil
 			end
 
 			-- Empty slot must hatch a Basic egg before rolling jelly
