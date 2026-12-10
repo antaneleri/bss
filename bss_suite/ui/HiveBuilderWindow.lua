@@ -1512,7 +1512,10 @@ function HiveBuilderWindow.Open(ctx)
 		sacListLbl.Text = table.concat(parts, " > ")
 	end
 	refreshSacLabel()
-	ctx.AutoHiveBuilder.OnSacrificeChanged = refreshSacLabel
+	ctx.AutoHiveBuilder.OnSacrificeChanged = function()
+		refreshSacLabel()
+		if refreshTargetColors then refreshTargetColors() end
+	end
 
 	local function getOwnedAndSacCounts(beeName, isGifted)
 		snap = ctx.HiveData.GetHiveSnapshot()
