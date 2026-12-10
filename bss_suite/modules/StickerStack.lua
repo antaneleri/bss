@@ -1,6 +1,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Import = ...
 local State = Import("core/State.lua")
+local Tween = Import("core/Tween.lua")
 local Teleport = Import("modules/Teleport.lua")
 
 local StickerTypes = require(ReplicatedStorage.Stickers.StickerTypes)
@@ -19,8 +20,13 @@ end
 
 function StickerStack.DonateRawEntry(rawEntry)
 	if type(rawEntry) ~= "table" or #rawEntry < 4 then return false end
-	if not Teleport.To("Sticker Stack") then return false end
+	Tween.AcquireAtlasLock("StickerStack")
+	if not Teleport.To("Sticker Stack") then
+		Tween.ReleaseAtlasLock("StickerStack")
+		return false
+	end
 	StackActivateEvent:FireServer(rawEntry)
+	Tween.ReleaseAtlasLock("StickerStack")
 	return true
 end
 
